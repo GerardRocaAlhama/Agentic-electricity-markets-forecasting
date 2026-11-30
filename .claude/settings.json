@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(pytest)",
+      "Bash(pytest *)",
+      "Bash(python -m pytest *)",
+      "Bash(ruff check *)",
+      "Bash(ruff format *)",
+      "Bash(make test)",
+      "Bash(make lint)",
+      "Bash(make ingest)",
+      "Bash(make install)",
+      "Bash(pip install -e *)",
+      "Bash(python -m aem.*)",
+      "Bash(aem-omie *)",
+      "Bash(duckdb *)",
+      "Bash(git status *)",
+      "Bash(git status)",
+      "Bash(git diff *)",
+      "Bash(git diff)",
+      "Bash(git log *)",
+      "Bash(git show *)",
+      "Bash(git branch *)",
+      "Bash(git switch *)",
+      "Bash(git checkout -b *)",
+      "Bash(git fetch *)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git push -u origin *)",
+      "Bash(git push origin *)",
+      "Bash(git push)",
+      "Bash(ls *)",
+      "Bash(head *)",
+      "Bash(tail *)",
+      "Bash(wc *)",
+      "Bash(find *)",
+      "Bash(grep *)",
+      "Bash(mkdir -p .scratch/*)",
+      "WebSearch",
+      "WebFetch(domain:www.omie.es)",
+      "WebFetch(domain:api.esios.ree.es)",
+      "WebFetch(domain:www.esios.ree.es)",
+      "WebFetch(domain:www.ree.es)",
+      "WebFetch(domain:transparency.entsoe.eu)",
+      "WebFetch(domain:web-api.tp.entsoe.eu)",
+      "WebFetch(domain:open-meteo.com)",
+      "WebFetch(domain:api.open-meteo.com)",
+      "WebFetch(domain:archive-api.open-meteo.com)",
+      "WebFetch(domain:arxiv.org)",
+      "WebFetch(domain:www.sciencedirect.com)",
+      "WebFetch(domain:doi.org)",
+      "WebFetch(domain:github.com)",
+      "WebFetch(domain:raw.githubusercontent.com)",
+      "WebFetch(domain:epftoolbox.readthedocs.io)",
+      "WebFetch(domain:duckdb.org)",
+      "WebFetch(domain:pandas.pydata.org)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.local)",
+      "Edit(./.env)",
+      "Edit(./.env.local)",
+      "Bash(printenv*)",
+      "Bash(env)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * --force*)",
+      "Bash(git push * -f*)",
+      "Bash(git reset --hard*)",
+      "Bash(git clean -f*)",
+      "Bash(rm -rf *)",
+      "Bash(gh auth token*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/block_secrets.py\""
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -16,3 +16,9 @@ Una línea por decisión: fecha, qué, por qué. Lo no verificado va como "pendi
   ficheros diarios. Paso a 15 min confirmado en los datos el 01/10/2025 (96 periodos;
   92 y 100 en los cambios de hora).
 - Pendiente · Falta el día 2025-10-30 en OMIE (el fichero diario no se pudo descargar).
+- 2026-11-30 · Almacenamiento: Parquet en `data/processed/` + DuckDB para consultar con SQL,
+  sin servidor de base de datos (gratis y funciona en GitHub Actions).
+- 2026-11-30 · Organización de agentes: Research (puntual), Data, Modeling y Critic (sesión
+  nueva por PR), cada uno dueño de sus carpetas. Detalle en `docs/agents.md`.
+- 2026-11-30 · Toda previsión se guarda con `published_at_utc` para poder filtrar lo
+  disponible a las 12:00 CET de D-1.

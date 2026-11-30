@@ -10,3 +10,7 @@ __pycache__/
 .ipynb_checkpoints/
 # secretos
 .env
+# borradores de agentes, por rol (ver docs/agents.md)
+.scratch/
+# ajustes personales de Claude Code
+.claude/settings.local.json
