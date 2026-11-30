@@ -1,0 +1,502 @@
+"""Ingesta de ENTSO-E Transparency Platform (API REST, token gratuito).
+
+Datasets (zona principal ES; precios también PT y FR):
+
+=================  ==========  ==========  ===============================================
+dataset            documento   proceso     ``published_at_utc`` (Reglamento UE 543/2013)
+=================  ==========  ==========  ===============================================
+da_prices          A44         —           13:00 Madrid de D-1 (Art. 12: 1 h tras el cierre)
+load_forecast      A65         A01         10:00 Madrid de D-1 (Art. 6.1.b: 2 h antes del
+                                           cierre del day-ahead)
+load_actual        A65         A16         fin del periodo + 1 h (Art. 6.1.a)
+ws_forecast        A69         A01         17:00 Madrid de D-1 (Art. 14.1.d) → **no** está
+                                           disponible a las 12:00 de D-1
+generation_actual  A75         A16         fin del periodo + 1 h (Art. 16.1.b)
+flows              A11         —           fin del periodo + 1 h (Art. 12.1.g)
+=================  ==========  ==========  ===============================================
+
+La API solo devuelve la **última versión** de cada previsión, sin historial de versiones:
+por eso ``published_at_utc`` es el plazo legal (cota superior documentada), no la hora
+observada. El subcomando ``probe`` registra cada día si la previsión de D+1 ya existe a
+una hora dada, para verificar estos plazos con datos reales.
+
+El token se lee de ``ENTSOE_API_KEY`` y nunca se escribe en logs ni en excepciones.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import logging
+import os
+import re
+import time
+import xml.etree.ElementTree as ET
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import pandas as pd
+import requests
+
+from aem.data.availability import local_time_on_day_before
+
+log = logging.getLogger(__name__)
+
+API_URL = "https://web-api.tp.entsoe.eu/api"
+TOKEN_ENV = "ENTSOE_API_KEY"
+MADRID = ZoneInfo("Europe/Madrid")
+HEADERS = {"User-Agent": "aem-research/0.1 (+python-requests)"}
+
+ROOT = Path(__file__).resolve().parents[3]
+RAW_DIR = ROOT / "data" / "raw" / "entsoe"
+PROCESSED_DIR = ROOT / "data" / "processed"
+PROBE_CSV = PROCESSED_DIR / "entsoe_publication_probe.csv"
+
+ZONES = {
+    "ES": "10YES-REE------0",
+    "PT": "10YPT-REN------W",
+    "FR": "10YFR-RTE------C",
+}
+EIC_TO_ZONE = {v: k for k, v in ZONES.items()}
+
+PSR_TYPES = {
+    "A03": "mixed", "A04": "generation", "A05": "load",
+    "B01": "biomass", "B02": "lignite", "B03": "coal_gas", "B04": "gas",
+    "B05": "hard_coal", "B06": "oil", "B07": "oil_shale", "B08": "peat",
+    "B09": "geothermal", "B10": "hydro_pumped_storage", "B11": "hydro_run_of_river",
+    "B12": "hydro_reservoir", "B13": "marine", "B14": "nuclear", "B15": "other_renewable",
+    "B16": "solar", "B17": "waste", "B18": "wind_offshore", "B19": "wind_onshore",
+    "B20": "other", "B25": "energy_storage",
+}
+
+LONG_COLUMNS = [
+    "delivery_start_utc", "delivery_end_utc", "resolution_min", "value",
+    "in_domain", "out_domain", "psr_type", "business_type",
+]
+
+
+# --------------------------------------------------------------------- datasets
+
+
+@dataclass(frozen=True)
+class Dataset:
+    """Una consulta de la API y cómo se convierte en parquet."""
+
+    name: str
+    params: Callable[[str], dict[str, str]]  # clave (zona o "ES-FR") -> parámetros
+    keys: tuple[str, ...]
+    value_col: str
+    unique: tuple[str, ...]  # claves para quitar duplicados
+    published_rule: str
+
+
+def _flow_params(key: str) -> dict[str, str]:
+    src, dst = key.split("-")
+    # A11: out_Domain es de donde sale la energía e in_Domain adonde entra.
+    return {"documentType": "A11", "out_Domain": ZONES[src], "in_Domain": ZONES[dst]}
+
+
+DATASETS: dict[str, Dataset] = {
+    "da_prices": Dataset(
+        "da_prices",
+        lambda z: {"documentType": "A44", "in_Domain": ZONES[z], "out_Domain": ZONES[z]},
+        ("ES", "PT", "FR"), "price_eur_mwh",
+        ("zone", "delivery_start_utc", "resolution_min"),
+        "reg543_art12_gate_closure_plus_1h",
+    ),
+    "load_forecast": Dataset(
+        "load_forecast",
+        lambda z: {"documentType": "A65", "processType": "A01",
+                   "outBiddingZone_Domain": ZONES[z]},
+        ("ES",), "load_mw", ("zone", "delivery_start_utc", "resolution_min"),
+        "reg543_art6_1b_d-1_10:00",
+    ),
+    "load_actual": Dataset(
+        "load_actual",
+        lambda z: {"documentType": "A65", "processType": "A16",
+                   "outBiddingZone_Domain": ZONES[z]},
+        ("ES",), "load_mw", ("zone", "delivery_start_utc", "resolution_min"),
+        "reg543_art6_1a_end_plus_1h",
+    ),
+    "ws_forecast": Dataset(
+        "ws_forecast",
+        lambda z: {"documentType": "A69", "processType": "A01", "in_Domain": ZONES[z]},
+        ("ES",), "forecast_mw",
+        ("zone", "psr_type", "delivery_start_utc", "resolution_min"),
+        "reg543_art14_1d_d-1_17:00",
+    ),
+    "generation_actual": Dataset(
+        "generation_actual",
+        lambda z: {"documentType": "A75", "processType": "A16", "in_Domain": ZONES[z]},
+        ("ES",), "generation_mw",
+        ("zone", "psr_type", "is_consumption", "delivery_start_utc", "resolution_min"),
+        "reg543_art16_1b_end_plus_1h",
+    ),
+    "flows": Dataset(
+        "flows", _flow_params, ("ES-FR", "FR-ES", "ES-PT", "PT-ES"), "flow_mw",
+        ("from_zone", "to_zone", "delivery_start_utc", "resolution_min"),
+        "reg543_art12_1g_end_plus_1h",
+    ),
+}
+
+
+def processed_path(name: str) -> Path:
+    return PROCESSED_DIR / f"entsoe_{name}.parquet"
+
+
+# ------------------------------------------------------------------------ parseo
+
+
+def _local(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1]
+
+
+def _child_text(el: ET.Element, name: str) -> str | None:
+    """Texto del primer descendiente con ese nombre local (ignora el namespace)."""
+    for sub in el.iter():
+        if _local(sub.tag) == name:
+            return (sub.text or "").strip()
+    return None
+
+
+def _resolution_minutes(res: str) -> int:
+    m = re.fullmatch(r"PT(\d+)([MH])", res.strip())
+    if not m:
+        raise ValueError(f"Resolución no soportada: {res}")
+    n = int(m.group(1))
+    return n * 60 if m.group(2) == "H" else n
+
+
+def _ts(s: str) -> pd.Timestamp:
+    return pd.Timestamp(s.strip()).tz_convert("UTC")
+
+
+def parse_document(xml: bytes | str) -> pd.DataFrame:
+    """Convierte un documento XML de ENTSO-E en un DataFrame largo, en UTC.
+
+    Función pura. Soporta ``Publication_MarketDocument`` (precios) y
+    ``GL_MarketDocument`` (carga, generación, flujos). Un ``Acknowledgement_MarketDocument``
+    (sin datos) devuelve un DataFrame vacío.
+
+    Curvas: con ``curveType`` A03 ENTSO-E omite los puntos que repiten el valor anterior,
+    así que se rellenan hacia delante; con A01 un punto ausente queda como hueco (NaN).
+    """
+    root = ET.fromstring(xml if isinstance(xml, bytes) else xml.encode())
+    if _local(root.tag) == "Acknowledgement_MarketDocument":
+        return pd.DataFrame(columns=LONG_COLUMNS)
+
+    rows = []
+    for ts in (el for el in root if _local(el.tag) == "TimeSeries"):
+        attrs: dict[str, str | None] = {}
+        for el in ts:
+            attrs[_local(el.tag)] = (el.text or "").strip()
+        in_dom = attrs.get("in_Domain.mRID") or attrs.get("inBiddingZone_Domain.mRID")
+        out_dom = attrs.get("out_Domain.mRID") or attrs.get("outBiddingZone_Domain.mRID")
+        psr = _child_text(ts, "psrType")
+        curve = attrs.get("curveType") or "A01"
+        business = attrs.get("businessType")
+        for period in (el for el in ts if _local(el.tag) == "Period"):
+            start = _ts(_child_text(period, "start") or "")
+            end = _ts(_child_text(period, "end") or "")
+            res = _resolution_minutes(_child_text(period, "resolution") or "")
+            n = int((end - start).total_seconds() // 60) // res
+            values: dict[int, float] = {}
+            for pt in (el for el in period if _local(el.tag) == "Point"):
+                pos = int(_child_text(pt, "position") or 0)
+                raw = _child_text(pt, "quantity")
+                if raw is None:
+                    raw = _child_text(pt, "price.amount")
+                values[pos] = float(raw) if raw not in (None, "") else float("nan")
+            last = float("nan")
+            for pos in range(1, n + 1):
+                if pos in values:
+                    last = values[pos]
+                    v = last
+                else:
+                    v = last if curve == "A03" else float("nan")
+                t0 = start + pd.Timedelta(minutes=res * (pos - 1))
+                rows.append((t0, t0 + pd.Timedelta(minutes=res), res, v,
+                             in_dom, out_dom, psr, business))
+
+    df = pd.DataFrame(rows, columns=LONG_COLUMNS)
+    for c in ("delivery_start_utc", "delivery_end_utc"):
+        df[c] = pd.to_datetime(df[c], utc=True)
+    return df
+
+
+# --------------------------------------------------------- hora de publicación
+
+
+def _delivery_date_local(s: pd.Series) -> pd.Series:
+    return s.dt.tz_convert(MADRID).dt.date
+
+
+def _at_local_d_minus_1(delivery_dates: pd.Series, hh: int, mm: int = 0) -> pd.Series:
+    cache = {d: local_time_on_day_before(d, hh, mm) for d in delivery_dates.unique()}
+    return pd.to_datetime(delivery_dates.map(cache), utc=True)
+
+
+def published_at(dataset: str, df: pd.DataFrame) -> pd.Series:
+    """Hora de publicación (cota superior legal) por fila; ver la tabla del módulo."""
+    if dataset in ("load_actual", "generation_actual", "flows"):
+        return df["delivery_end_utc"] + pd.Timedelta(hours=1)
+    d = _delivery_date_local(df["delivery_start_utc"])
+    if dataset == "da_prices":
+        return _at_local_d_minus_1(d, 13)
+    if dataset == "load_forecast":
+        return _at_local_d_minus_1(d, 10)
+    if dataset == "ws_forecast":
+        return _at_local_d_minus_1(d, 17)
+    raise KeyError(dataset)
+
+
+# ------------------------------------------------------- de largo a cada dataset
+
+
+def to_dataset(name: str, long: pd.DataFrame) -> pd.DataFrame:
+    """Da a un DataFrame largo de ``parse_document`` el esquema final del dataset."""
+    ds = DATASETS[name]
+    df = long.copy()
+    if name == "flows":
+        df["from_zone"] = df["out_domain"].map(EIC_TO_ZONE)
+        df["to_zone"] = df["in_domain"].map(EIC_TO_ZONE)
+        keep = ["from_zone", "to_zone"]
+    else:
+        zone_eic = df["in_domain"].fillna(df["out_domain"])
+        df["zone"] = zone_eic.map(EIC_TO_ZONE)
+        keep = ["zone"]
+        if name in ("ws_forecast", "generation_actual"):
+            df["psr_type"] = df["psr_type"].map(PSR_TYPES).fillna(df["psr_type"])
+            keep.append("psr_type")
+        if name == "generation_actual":
+            # Una serie con solo outBiddingZone es consumo (p. ej. bombeo).
+            df["is_consumption"] = df["in_domain"].isna() & df["out_domain"].notna()
+            keep.append("is_consumption")
+    df = df.rename(columns={"value": ds.value_col})
+    df["delivery_date"] = _delivery_date_local(df["delivery_start_utc"])
+    df["published_at_utc"] = published_at(name, df)
+    df["published_rule"] = ds.published_rule
+    cols = ["delivery_start_utc", "delivery_end_utc", "delivery_date", "resolution_min",
+            *keep, ds.value_col, "published_at_utc", "published_rule"]
+    return (
+        df[cols]
+        .drop_duplicates(subset=list(ds.unique), keep="last")
+        .sort_values([*keep, "delivery_start_utc", "resolution_min"])
+        .reset_index(drop=True)
+    )
+
+
+# ---------------------------------------------------------------------- descarga
+
+
+class MissingTokenError(RuntimeError):
+    pass
+
+
+def _token() -> str:
+    try:
+        return os.environ[TOKEN_ENV]
+    except KeyError:
+        raise MissingTokenError(f"Falta la variable de entorno {TOKEN_ENV}") from None
+
+
+def _fmt(t: datetime) -> str:
+    return t.astimezone(UTC).strftime("%Y%m%d%H%M")
+
+
+def fetch(session: requests.Session, params: dict[str, str], start: datetime,
+          end: datetime, retries: int = 4) -> bytes | None:
+    """GET a la API. Devuelve el XML o None si no hay datos para ese periodo.
+
+    Los errores nunca incluyen la URL (lleva el token): solo los parámetros sin él.
+    """
+    query = {**params, "periodStart": _fmt(start), "periodEnd": _fmt(end)}
+    safe = " ".join(f"{k}={v}" for k, v in query.items())
+    for attempt in range(1, retries + 1):
+        try:
+            r = session.get(API_URL, params={**query, "securityToken": _token()},
+                            headers=HEADERS, timeout=120)
+        except requests.RequestException as exc:
+            log.warning("Error de red (%s) en %s, intento %d", type(exc).__name__, safe,
+                        attempt)
+            time.sleep(2**attempt)
+            continue
+        body = r.content
+        if b"Acknowledgement_MarketDocument" in body[:500]:
+            if b"No matching data" in body or r.status_code in (200, 400):
+                return None
+        if r.status_code == 429 or r.status_code >= 500:
+            time.sleep(5 * attempt)
+            continue
+        if r.status_code != 200:
+            raise RuntimeError(f"ENTSO-E respondió {r.status_code} a {safe}")
+        return body
+    raise RuntimeError(f"ENTSO-E no respondió tras {retries} intentos: {safe}")
+
+
+def _month_starts(start: date, end: date) -> Iterable[date]:
+    m = date(start.year, start.month, 1)
+    while m <= end:
+        yield m
+        m = date(m.year + (m.month == 12), m.month % 12 + 1, 1)
+
+
+def _local_midnight_utc(d: date) -> datetime:
+    return datetime(d.year, d.month, d.day, tzinfo=MADRID).astimezone(UTC)
+
+
+def raw_path(name: str, key: str, month: date) -> Path:
+    return RAW_DIR / name / key / f"{month:%Y-%m}.xml"
+
+
+def download_month(name: str, key: str, month: date, session: requests.Session) -> Path | None:
+    """Descarga un mes local (de medianoche a medianoche, hora de Madrid) sin tocarlo."""
+    nxt = date(month.year + (month.month == 12), month.month % 12 + 1, 1)
+    body = fetch(session, DATASETS[name].params(key), _local_midnight_utc(month),
+                 _local_midnight_utc(nxt))
+    if body is None:
+        log.info("Sin datos: %s %s %s", name, key, f"{month:%Y-%m}")
+        return None
+    path = raw_path(name, key, month)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(body)
+    return path
+
+
+def download_range(names: Iterable[str], start: date, end: date) -> list[str]:
+    """Descarga mes a mes. Un mes que falla se registra y no detiene el resto."""
+    session = requests.Session()
+    failed = []
+    for name in names:
+        for key in DATASETS[name].keys:
+            for month in _month_starts(start, end):
+                try:
+                    download_month(name, key, month, session)
+                except RuntimeError as exc:
+                    log.error("%s", exc)
+                    failed.append(f"{name} {key} {month:%Y-%m}")
+                time.sleep(0.2)  # muy por debajo del límite de 400 peticiones/min
+    if failed:
+        log.error("Meses que fallaron (%d): %s", len(failed), failed)
+    return failed
+
+
+# --------------------------------------------------------------------- procesado
+
+
+def build_processed(name: str) -> pd.DataFrame:
+    """Parsea todos los crudos de un dataset, une con el parquet y lo guarda."""
+    files = sorted((RAW_DIR / name).rglob("*.xml"))
+    frames = [parse_document(f.read_bytes()) for f in files]
+    frames = [f for f in frames if not f.empty]
+    new = to_dataset(name, pd.concat(frames, ignore_index=True)) if frames else None
+    path = processed_path(name)
+    parts = [p for p in (pd.read_parquet(path) if path.exists() else None, new)
+             if p is not None]
+    if not parts:
+        raise FileNotFoundError(f"No hay datos de {name}")
+    ds = DATASETS[name]
+    df = (
+        pd.concat(parts, ignore_index=True)
+        .drop_duplicates(subset=list(ds.unique), keep="last")
+        .sort_values(list(ds.unique))
+        .reset_index(drop=True)
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    df.to_parquet(path, index=False)
+    log.info("Guardado %s (%d filas, %s a %s)", path.name, len(df),
+             df["delivery_date"].min(), df["delivery_date"].max())
+    return df
+
+
+def check_quality(name: str, df: pd.DataFrame) -> list[str]:
+    """Huecos por día y valores vacíos; devuelve avisos legibles."""
+    issues = []
+    ds = DATASETS[name]
+    group_cols = [c for c in ds.unique if c not in ("delivery_start_utc", "resolution_min")]
+    for key, g in df.groupby(group_cols) if group_cols else [((), df)]:
+        days = pd.date_range(g["delivery_date"].min(), g["delivery_date"].max()).date
+        missing = sorted(set(days) - set(g["delivery_date"]))
+        if missing:
+            issues.append(f"{name} {key}: {len(missing)} días sin datos, p. ej. {missing[:3]}")
+    n_nan = int(df[ds.value_col].isna().sum())
+    if n_nan:
+        issues.append(f"{name}: {n_nan} valores vacíos")
+    return issues
+
+
+# ------------------------------------------------------------------------- probe
+
+
+def probe(names: Iterable[str] = ("load_forecast", "ws_forecast", "da_prices"),
+          now: datetime | None = None) -> pd.DataFrame:
+    """Comprueba si ya existe el dato de D+1 (mañana, hora de Madrid) y lo registra.
+
+    Sirve para verificar con datos reales las horas de publicación: cada fila dice a qué
+    hora miramos, cuántos puntos había y una huella de los valores (para ver revisiones).
+    """
+    now = now or datetime.now(UTC)
+    target = (now.astimezone(MADRID) + timedelta(days=1)).date()
+    session = requests.Session()
+    rows = []
+    for name in names:
+        key = DATASETS[name].keys[0]
+        body = fetch(session, DATASETS[name].params(key), _local_midnight_utc(target),
+                     _local_midnight_utc(target + timedelta(days=1)))
+        long = parse_document(body) if body else pd.DataFrame(columns=LONG_COLUMNS)
+        digest = hashlib.sha1(long["value"].round(3).to_string().encode()).hexdigest()[:10]
+        rows.append({"checked_at_utc": pd.Timestamp(now).floor("s"), "dataset": name,
+                     "key": key, "target_day": target, "n_points": len(long),
+                     "values_sha1": digest if len(long) else ""})
+    out = pd.DataFrame(rows)
+    header = not PROBE_CSV.exists()
+    PROBE_CSV.parent.mkdir(parents=True, exist_ok=True)
+    out.to_csv(PROBE_CSV, mode="a", header=header, index=False)
+    return out
+
+
+# -------------------------------------------------------------------------- CLI
+
+
+def main(argv: list[str] | None = None) -> None:
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    p = argparse.ArgumentParser(prog="aem-entsoe", description=__doc__.splitlines()[0])
+    p.add_argument("--datasets", default=",".join(DATASETS),
+                   help="lista separada por comas (por defecto, todos)")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    b = sub.add_parser("backfill", help="descarga el histórico mes a mes")
+    b.add_argument("--start", default="2019-01-01")
+    b.add_argument("--end", default=None, help="por defecto, mañana")
+    u = sub.add_parser("update", help="vuelve a bajar los meses de los últimos N días")
+    u.add_argument("--days", type=int, default=7)
+    sub.add_parser("rebuild", help="regenera los parquets desde data/raw")
+    sub.add_parser("probe", help="registra si la previsión de mañana ya está publicada")
+    a = p.parse_args(argv)
+
+    names = [n.strip() for n in a.datasets.split(",") if n.strip()]
+    unknown = set(names) - set(DATASETS)
+    if unknown:
+        p.error(f"Datasets desconocidos: {sorted(unknown)}")
+    tomorrow = date.today() + timedelta(days=1)
+
+    if a.cmd == "probe":
+        print(probe().to_string(index=False))
+        return
+    if a.cmd == "backfill":
+        end = date.fromisoformat(a.end) if a.end else tomorrow
+        download_range(names, date.fromisoformat(a.start), end)
+    elif a.cmd == "update":
+        download_range(names, tomorrow - timedelta(days=a.days), tomorrow)
+    for name in names:
+        if not (RAW_DIR / name).exists() and not processed_path(name).exists():
+            continue
+        df = build_processed(name)
+        for msg in check_quality(name, df):
+            log.warning("Calidad: %s", msg)
+
+
+if __name__ == "__main__":
+    main()
