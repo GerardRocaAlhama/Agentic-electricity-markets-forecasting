@@ -41,17 +41,19 @@ fuentes y el token solo está en Actions. Cada punto tiene su línea en `docs/de
 | Variable | Fuente | Publicada (UTC) | ¿Disponible a las 12:00 de D-1? | Test |
 |---|---|---|---|---|
 | Previsión de carga ES de D | ENTSO-E A65/A01 | 10:00 Madrid de D-1 (plazo legal) | sí | `tests/data/test_entsoe.py::test_no_leak_load_forecast_of_d_is_available` |
-| Previsión eólica/solar ES de D | ENTSO-E A69/A01 | 17:00 Madrid de D-1 (plazo legal) | **no** (solo la de D-1) | `::test_no_leak_wind_solar_forecast_of_d_is_not_available` |
+| Previsión eólica/solar ES de D | ENTSO-E A69/A01 | 18:00 Madrid de D-1 (plazo legal, Art. 14.2.d) | **no** (solo la de D-1) | `::test_no_leak_wind_solar_forecast_of_d_is_not_available` |
 | Precios ES/PT/FR de D | ENTSO-E A44 | 13:00 Madrid de D-1 | no (solo hasta D-1) | `::test_no_leak_prices_of_d_not_available` |
-| Carga, generación y flujos reales | ENTSO-E A65/A16, A75, A11 | fin del periodo + 1 h | hasta ~10:00 UTC de D-1 | `::test_no_leak_actuals_stop_before_cutoff` |
-| Meteo, antelación de 2 días | Open-Meteo Previous Runs | válida − 48 h + 10 h | sí, todo D | `tests/data/test_meteo.py::test_no_leak_lead2_covers_whole_day_lead1_does_not` |
-| Meteo, antelación de 1 día | Open-Meteo Previous Runs | válida − 24 h + 10 h | solo las primeras horas de D | ídem |
+| Carga, generación y flujos reales | ENTSO-E A65/A16, A75, A11 | 01:00 Madrid del día siguiente (cota conservadora, ver decisions) | solo hasta D-2 | `::test_no_leak_actuals_only_up_to_d_minus_2` |
+| Meteo, antelación de 2 días | Open-Meteo Previous Runs | inicio + 1 h − 48 h + 10 h | sí, todo D | `tests/data/test_meteo.py::test_no_leak_lead2_covers_whole_day_lead1_does_not` |
+| Meteo, antelación de 1 día | Open-Meteo Previous Runs | inicio + 1 h − 24 h + 10 h | solo las primeras horas de D | ídem |
 
 ## Qué queda / riesgos
 
 - **Eólica/solar:** ENTSO-E no sirve para D. Las alternativas son ESIOS (en cuanto llegue el
   token) o la meteo como sustituto.
-- `published_at_utc` de ENTSO-E es el plazo legal, no la hora observada, y la API da la
+- Los reales de D-1 quedan fuera hasta medir con `probe` el retraso y las revisiones de REE.
+  Cuando haya unas semanas de snapshots, se puede relajar la cota.
+- `published_at_utc` de las previsiones de ENTSO-E es el plazo legal, no la hora observada, y la API da la
   última versión. Si REE revisa una previsión después del corte, hay una fuga pequeña.
   El probe diario guarda una huella de los valores para detectar revisiones.
 - El retraso de 10 h de la meteo es una cota sin verificar.
@@ -79,3 +81,11 @@ python -m aem.data.entsoe probe
 python -m aem.data.meteo backfill --start 2024-01-01
 python -m aem.data.omie fill-gaps
 ```
+
+## Revisión del Critic (PR #3)
+
+Cambios: eólica/solar a las 18:00; reales con cota conservadora (hasta D-2); `probe` con la
+carga real de hoy y snapshots de valores; radiación alineada con la hora de entrega; OMIE
+con versiones .3→.1 en el nombre del crudo; `check_quality` avisa de días incompletos;
+`omie-daily.yml` hace `pull --rebase` antes de subir. Los parquets guardados se recalcularon
+con las reglas nuevas.

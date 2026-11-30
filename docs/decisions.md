@@ -59,3 +59,18 @@ Una línea por decisión: fecha, qué, por qué. Lo no verificado va como "pendi
   (`data/processed/<fuente>_<dataset>/AAAA-MM.parquet`) para que el commit diario no
   reescriba todo el histórico. La generación real va en ancho (`<tecnología>_mw`) y sin las
   tecnologías siempre a 0 en ES. Total ~33 MB.
+- 2026-11-30 · **Corrige** la línea de arriba sobre eólica/solar: el plazo es a las **18:00**
+  de Bruselas de D-1 (Art. 14.2.d del Reglamento UE 543/2013; el texto retenido del Reino
+  Unido dice 17:00 y por eso me confundí). Sigue sin estar disponible para D.
+- 2026-11-30 · **Corrige** los datos reales (carga, generación, flujos): "fin del periodo
+  + 1 h" es el plazo legal, no está verificado y REE revisa los reales después de validarlos
+  (la API solo da la última versión). Mientras no se verifique, se usa una cota
+  conservadora: un día real se considera publicado a la 01:00 de Madrid del día siguiente,
+  así que para predecir D solo entra hasta D-2. `probe` registra ahora también la carga real
+  de hoy (último periodo publicado) y guarda los valores vistos en
+  `data/processed/entsoe_probe_snapshots/` para medir el retraso y las revisiones.
+- 2026-11-30 · Meteo: Open-Meteo da `shortwave_radiation` como media de la hora anterior a la
+  marca. Se guarda alineada con la hora de entrega (la fila `t` lleva la marca `t+1 h`) y
+  `published_at_utc` suma 1 h más por eso.
+- 2026-11-30 · OMIE: se prueba de la versión más alta a la más baja (.3, .2, .1), y el crudo
+  guarda la versión en el nombre. Si hay varias, se usa la más alta.

@@ -1,4 +1,4 @@
-checked_at_utc,dataset,key,target_day,n_points,values_sha1
-2026-11-30 15:44:41+00:00,load_forecast,ES,2026-12-01,96,e4dde2e479
-2026-11-30 15:44:41+00:00,ws_forecast,ES,2026-12-01,0,
-2026-11-30 15:44:41+00:00,da_prices,ES,2026-12-01,192,db0bab2607
+checked_at_utc,dataset,key,target_day,n_points,last_period_end_utc,values_sha1
+2026-11-30 15:44:41+00:00,load_forecast,ES,2026-12-01,96,,e4dde2e479
+2026-11-30 15:44:41+00:00,ws_forecast,ES,2026-12-01,0,,
+2026-11-30 15:44:41+00:00,da_prices,ES,2026-12-01,192,,db0bab2607

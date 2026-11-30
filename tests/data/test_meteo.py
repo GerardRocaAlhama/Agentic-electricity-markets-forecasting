@@ -31,8 +31,27 @@ def test_parse_shape_and_utc():
 def test_published_at_upper_bound():
     df = parse_response(payload())
     row = df[(df["lead_days"] == 2)].iloc[0]
-    expected = row["delivery_start_utc"] - pd.Timedelta(hours=48 - MODEL_DELAY_H)
+    # +1 h porque la fila lleva la radiación de la marca siguiente
+    expected = row["delivery_start_utc"] - pd.Timedelta(hours=48 - 1 - MODEL_DELAY_H)
     assert row["published_at_utc"] == expected
+
+
+def test_radiation_aligned_to_delivery_hour():
+    # Open-Meteo: la marca 11:00 lleva la media de 10:00-11:00. La fila de entrega 10:00
+    # (que cubre 10:00-11:00) debe llevar ese valor; la temperatura no se mueve.
+    times = ["2025-06-01T10:00", "2025-06-01T11:00", "2025-06-01T12:00"]
+    hourly = {"time": times}
+    for v in ("temperature_2m", "wind_speed_100m", "cloud_cover"):
+        for n in (1, 2):
+            hourly[f"{v}_previous_day{n}"] = [20.0, 21.0, 22.0]
+    for n in (1, 2):
+        hourly[f"shortwave_radiation_previous_day{n}"] = [500.0, 600.0, 700.0]
+    df = parse_response({"locations": ["madrid"],
+                         "response": {"utc_offset_seconds": 0, "hourly": hourly}})
+    d1 = df[df["lead_days"] == 1].reset_index(drop=True)
+    assert list(d1["temperature_2m"]) == [20.0, 21.0, 22.0]
+    assert d1["shortwave_radiation"].tolist()[:2] == [600.0, 700.0]
+    assert pd.isna(d1["shortwave_radiation"].iloc[2])  # falta la marca 13:00
 
 
 def test_location_count_mismatch_fails():

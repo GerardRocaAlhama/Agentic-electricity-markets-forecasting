@@ -8,17 +8,23 @@ dataset            documento   proceso     ``published_at_utc`` (Reglamento UE 5
 da_prices          A44         —           13:00 Madrid de D-1 (Art. 12: 1 h tras el cierre)
 load_forecast      A65         A01         10:00 Madrid de D-1 (Art. 6.1.b: 2 h antes del
                                            cierre del day-ahead)
-load_actual        A65         A16         fin del periodo + 1 h (Art. 6.1.a)
-ws_forecast        A69         A01         17:00 Madrid de D-1 (Art. 14.1.d) → **no** está
+load_actual        A65         A16         01:00 Madrid del día siguiente al de entrega (*)
+ws_forecast        A69         A01         18:00 Madrid de D-1 (Art. 14.2.d) → **no** está
                                            disponible a las 12:00 de D-1
-generation_actual  A75         A16         fin del periodo + 1 h (Art. 16.1.b)
-flows              A11         —           fin del periodo + 1 h (Art. 12.1.g)
+generation_actual  A75         A16         01:00 Madrid del día siguiente al de entrega (*)
+flows              A11         —           01:00 Madrid del día siguiente al de entrega (*)
 =================  ==========  ==========  ===============================================
+
+(*) El plazo legal de los datos reales es fin del periodo + 1 h (Art. 6.2.a, 12, 16), pero
+REE los valida y revisa después y la API solo da la última versión. Hasta verificar el
+retraso real con ``probe``, se usa una cota conservadora: un día real se considera
+publicado al terminar ese día (+1 h), así que para predecir D solo entra hasta D-2.
 
 La API solo devuelve la **última versión** de cada previsión, sin historial de versiones:
 por eso ``published_at_utc`` es el plazo legal (cota superior documentada), no la hora
-observada. El subcomando ``probe`` registra cada día si la previsión de D+1 ya existe a
-una hora dada, para verificar estos plazos con datos reales.
+observada. El subcomando ``probe`` registra cada día si la previsión de D+1 y los datos
+reales de hoy ya existen a una hora dada, y guarda los valores vistos en
+``data/processed/entsoe_probe_snapshots/`` para medir retrasos y revisiones.
 
 El token se lee de ``ENTSOE_API_KEY`` y nunca se escribe en logs ni en excepciones.
 """
@@ -124,26 +130,26 @@ DATASETS: dict[str, Dataset] = {
         lambda z: {"documentType": "A65", "processType": "A16",
                    "outBiddingZone_Domain": ZONES[z]},
         ("ES",), "load_mw", ("zone", "delivery_start_utc", "resolution_min"),
-        "reg543_art6_1a_end_plus_1h",
+        "conservative_end_of_local_day_plus_1h",
     ),
     "ws_forecast": Dataset(
         "ws_forecast",
         lambda z: {"documentType": "A69", "processType": "A01", "in_Domain": ZONES[z]},
         ("ES",), "forecast_mw",
         ("zone", "psr_type", "delivery_start_utc", "resolution_min"),
-        "reg543_art14_1d_d-1_17:00",
+        "reg543_art14_2d_d-1_18:00",
     ),
     "generation_actual": Dataset(
         "generation_actual",
         lambda z: {"documentType": "A75", "processType": "A16", "in_Domain": ZONES[z]},
         ("ES",), "generation_mw",  # se guarda en ancho: una columna <tipo>_mw por tecnología
         ("zone", "delivery_start_utc", "resolution_min"),
-        "reg543_art16_1b_end_plus_1h",
+        "conservative_end_of_local_day_plus_1h",
     ),
     "flows": Dataset(
         "flows", _flow_params, ("ES-FR", "FR-ES", "ES-PT", "PT-ES"), "flow_mw",
         ("from_zone", "to_zone", "delivery_start_utc", "resolution_min"),
-        "reg543_art12_1g_end_plus_1h",
+        "conservative_end_of_local_day_plus_1h",
     ),
 }
 
@@ -248,16 +254,17 @@ def _at_local_d_minus_1(delivery_dates: pd.Series, hh: int, mm: int = 0) -> pd.S
 
 
 def published_at(dataset: str, df: pd.DataFrame) -> pd.Series:
-    """Hora de publicación (cota superior legal) por fila; ver la tabla del módulo."""
-    if dataset in ("load_actual", "generation_actual", "flows"):
-        return df["delivery_end_utc"] + pd.Timedelta(hours=1)
+    """Hora de publicación (cota superior) por fila; ver la tabla del módulo."""
     d = _delivery_date_local(df["delivery_start_utc"])
+    if dataset in ("load_actual", "generation_actual", "flows"):
+        # 01:00 del día siguiente al de entrega = "D-1" de pasado mañana a la 01:00
+        return _at_local_d_minus_1(d.map(lambda x: x + timedelta(days=2)), 1)
     if dataset == "da_prices":
         return _at_local_d_minus_1(d, 13)
     if dataset == "load_forecast":
         return _at_local_d_minus_1(d, 10)
     if dataset == "ws_forecast":
-        return _at_local_d_minus_1(d, 17)
+        return _at_local_d_minus_1(d, 18)
     raise KeyError(dataset)
 
 
@@ -456,6 +463,21 @@ def build_processed(name: str) -> pd.DataFrame:
     return df
 
 
+def incomplete_days(df: pd.DataFrame) -> list[tuple[date, int, int]]:
+    """Días con menos periodos de los que tocan (92/96/100 a 15 min, 23/24/25 a 60 min).
+
+    Devuelve (día, resolución, nº de periodos) de cada día incompleto.
+    """
+    counts = df.groupby(["delivery_date", "resolution_min"]).size()
+    out = []
+    for (d, res), n in counts.items():
+        minutes = int((_local_midnight_utc(d + timedelta(days=1))
+                       - _local_midnight_utc(d)).total_seconds() // 60)
+        if n < minutes // res:
+            out.append((d, int(res), int(n)))
+    return out
+
+
 def check_quality(name: str, df: pd.DataFrame) -> list[str]:
     """Huecos por día y valores vacíos; devuelve avisos legibles."""
     issues = []
@@ -466,6 +488,10 @@ def check_quality(name: str, df: pd.DataFrame) -> list[str]:
         missing = sorted(set(days) - set(g["delivery_date"]))
         if missing:
             issues.append(f"{name} {key}: {len(missing)} días sin datos, p. ej. {missing[:3]}")
+        incomplete = incomplete_days(g)
+        if incomplete:
+            issues.append(f"{name} {key}: {len(incomplete)} días incompletos, "
+                          f"p. ej. {incomplete[:3]}")
     n_nan = int(df[value_columns(name, df)].isna().sum().sum())
     if n_nan:
         issues.append(f"{name}: {n_nan} valores vacíos")
@@ -475,30 +501,58 @@ def check_quality(name: str, df: pd.DataFrame) -> list[str]:
 # ------------------------------------------------------------------------- probe
 
 
-def probe(names: Iterable[str] = ("load_forecast", "ws_forecast", "da_prices"),
-          now: datetime | None = None) -> pd.DataFrame:
-    """Comprueba si ya existe el dato de D+1 (mañana, hora de Madrid) y lo registra.
+PROBE_SNAPSHOTS = PROCESSED_DIR / "entsoe_probe_snapshots"
+# (dataset, día objetivo relativo a hoy en Madrid): previsiones de mañana y reales de hoy
+PROBE_TARGETS = (("load_forecast", 1), ("ws_forecast", 1), ("da_prices", 1),
+                 ("load_actual", 0))
 
-    Sirve para verificar con datos reales las horas de publicación: cada fila dice a qué
-    hora miramos, cuántos puntos había y una huella de los valores (para ver revisiones).
+
+def probe(targets: Iterable[tuple[str, int]] = PROBE_TARGETS,
+          now: datetime | None = None) -> pd.DataFrame:
+    """Registra qué hay publicado ahora mismo y guarda los valores vistos.
+
+    * Previsiones de D+1: ¿existen ya antes del cierre?
+    * Datos reales de hoy: el último periodo publicado mide el retraso real.
+
+    Cada fila del CSV dice a qué hora miramos, cuántos puntos había, el último periodo y una
+    huella de los valores. Los valores van además a ``entsoe_probe_snapshots/`` (por mes)
+    para comparar versiones y medir revisiones posteriores.
     """
     now = now or datetime.now(UTC)
-    target = (now.astimezone(MADRID) + timedelta(days=1)).date()
+    checked = pd.Timestamp(now).floor("s")
+    today = now.astimezone(MADRID).date()
     session = requests.Session()
-    rows = []
-    for name in names:
+    rows, snaps = [], []
+    for name, offset in targets:
         key = DATASETS[name].keys[0]
+        target = today + timedelta(days=offset)
         body = fetch(session, DATASETS[name].params(key), _local_midnight_utc(target),
                      _local_midnight_utc(target + timedelta(days=1)))
         long = parse_document(body) if body else pd.DataFrame(columns=LONG_COLUMNS)
+        if name == "da_prices":
+            long = long[long["contract_type"].isna()
+                        | (long["contract_type"] == DAY_AHEAD_CONTRACT)]
+        long = long.dropna(subset=["value"])
         digest = hashlib.sha1(long["value"].round(3).to_string().encode()).hexdigest()[:10]
-        rows.append({"checked_at_utc": pd.Timestamp(now).floor("s"), "dataset": name,
-                     "key": key, "target_day": target, "n_points": len(long),
+        rows.append({"checked_at_utc": checked, "dataset": name, "key": key,
+                     "target_day": target, "n_points": len(long),
+                     "last_period_end_utc": long["delivery_end_utc"].max() if len(long)
+                     else pd.NaT,
                      "values_sha1": digest if len(long) else ""})
+        if len(long):
+            snaps.append(long.assign(checked_at_utc=checked, dataset=name)[
+                ["checked_at_utc", "dataset", "delivery_start_utc", "resolution_min",
+                 "psr_type", "value"]])
     out = pd.DataFrame(rows)
     header = not PROBE_CSV.exists()
     PROBE_CSV.parent.mkdir(parents=True, exist_ok=True)
     out.to_csv(PROBE_CSV, mode="a", header=header, index=False)
+    if snaps:
+        snap = pd.concat(snaps, ignore_index=True)
+        snap["psr_type"] = snap["psr_type"].map(PSR_TYPES).fillna(snap["psr_type"])
+        upsert(PROBE_SNAPSHOTS, snap, ["checked_at_utc", "dataset", "psr_type",
+                                       "delivery_start_utc", "resolution_min"],
+               time_col="checked_at_utc")
     return out
 
 

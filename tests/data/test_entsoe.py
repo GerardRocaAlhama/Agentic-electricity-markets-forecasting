@@ -57,8 +57,8 @@ def test_generation_wide_types_and_consumption():
     assert list(df["solar_mw"]) == [15000, 15200]
     assert list(df["hydro_pumped_storage_consumption_mw"]) == [3000, 3100]
     assert (df["zone"] == "ES").all()
-    # dato real: publicado como muy tarde 1 h después del fin del periodo
-    assert (df["published_at_utc"] == df["delivery_end_utc"] + pd.Timedelta("1h")).all()
+    # dato real (cota conservadora): 01:00 de Madrid del día siguiente = 23:00 UTC en verano
+    assert (df["published_at_utc"] == pd.Timestamp("2025-06-01 23:00", tz="UTC")).all()
 
 
 def test_prices_keep_only_day_ahead_not_intraday_auctions():
@@ -132,15 +132,26 @@ def test_no_leak_wind_solar_forecast_of_d_is_not_available():
     assert (sel["published_at_utc"] < cutoff_utc(d)).all()
     assert (sel["delivery_date"] == d).sum() == 0  # se publica a las 17:00 de D-1
     assert (sel["delivery_date"] == d - pd.Timedelta(days=1)).sum() == 24
+    # Art. 14.2.d: 18:00 de Bruselas de D-1 (17:00 UTC en invierno)
+    df = _two_days("ws_forecast", psr="B19")
+    assert (df.loc[df["delivery_date"] == d, "published_at_utc"]
+            == pd.Timestamp("2024-01-14 17:00", tz="UTC")).all()
 
 
-def test_no_leak_actuals_stop_before_cutoff():
+@pytest.mark.parametrize("dataset", ["generation_actual", "load_actual", "flows"])
+def test_no_leak_actuals_only_up_to_d_minus_2(dataset):
+    # Días 13, 14 y 15/01/2024: para D = 15 solo vale el 13 (cota conservadora, los
+    # reales de D-1 se revisan después y no se usan hasta verificar el retraso).
     d = date(2024, 1, 15)
-    sel = available_as_of(_two_days("generation_actual", psr="B16"), d)
+    extra = f"<in_Domain.mRID>{ZONES['FR']}</in_Domain.mRID>" if dataset == "flows" else ""
+    xml = gl_doc("2024-01-12T23:00Z", "2024-01-15T23:00Z", "PT60M", 72,
+                 zone_tag="out_Domain" if dataset == "flows" else "inBiddingZone_Domain",
+                 psr="B16" if dataset == "generation_actual" else None, extra_domain=extra)
+    df = to_dataset(dataset, parse_document(xml))
+    sel = available_as_of(df, d)
     assert (sel["published_at_utc"] < cutoff_utc(d)).all()
-    # corte 11:00 UTC del 14/01: el último dato real es el que termina a las 10:00 UTC
-    assert sel["delivery_end_utc"].max() < cutoff_utc(d)
-    assert (sel["delivery_date"] == d).sum() == 0
+    assert set(sel["delivery_date"]) == {date(2024, 1, 13)}
+    assert len(sel) == 24
 
 
 def test_no_leak_prices_of_d_not_available():
@@ -148,3 +159,12 @@ def test_no_leak_prices_of_d_not_available():
     df = to_dataset("da_prices", parse_document((FIX / "entsoe_a44_es_a03.xml").read_bytes()))
     assert available_as_of(df, d).empty
     assert len(available_as_of(df, date(2025, 11, 6))) == 4
+
+
+def test_incomplete_days_flags_dst_day_with_missing_quarters():
+    from aem.data.entsoe import incomplete_days
+
+    xml = gl_doc("2025-10-25T22:00Z", "2025-10-26T23:00Z", "PT15M", 100)
+    df = to_dataset("load_actual", parse_document(xml))
+    assert incomplete_days(df) == []
+    assert incomplete_days(df.iloc[:98]) == [(date(2025, 10, 26), 15, 98)]

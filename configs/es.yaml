@@ -13,7 +13,7 @@ sources:
     da_prices: data/processed/entsoe_da_prices/          # ES, PT, FR
     load_forecast: data/processed/entsoe_load_forecast/  # ES, D-1 10:00
     load_actual: data/processed/entsoe_load_actual/
-    ws_forecast: data/processed/entsoe_ws_forecast/      # ES, D-1 17:00 (tarde)
+    ws_forecast: data/processed/entsoe_ws_forecast/      # ES, D-1 18:00 (tarde)
     generation_actual: data/processed/entsoe_generation_actual/
     flows: data/processed/entsoe_flows/                  # ES<->FR, ES<->PT
     probe: data/processed/entsoe_publication_probe.csv

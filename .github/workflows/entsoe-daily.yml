@@ -1,9 +1,9 @@
 name: ENTSO-E daily ingest
 
 # ENTSO-E (Reglamento UE 543/2013): previsión de carga de D+1 antes de las 10:00 de Madrid,
-# eólica/solar antes de las 17:00, precios ~13:00 y datos reales con 1 h de retraso.
+# eólica/solar antes de las 18:00, precios ~13:00 y datos reales (revisables) después.
 # - probe: antes del cierre (07:30, 08:30, 09:30 UTC) registra si la previsión de mañana
-#   ya existe, para verificar las horas de publicación con datos reales.
+#   ya existe y hasta dónde llega la carga real de hoy, y guarda los valores vistos.
 # - update: a las 17:45 UTC baja los últimos días (ya con eólica/solar de mañana) y
 #   rellena con ENTSO-E los días que falten en OMIE.
 on:

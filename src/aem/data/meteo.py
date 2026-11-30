@@ -11,13 +11,17 @@ Por qué esta API y no otra:
 
 Hora de publicación (cota superior): la pasada que da ``previous_dayN`` para la hora
 ``t`` se inició como muy tarde en ``t - 24·N h``, y el modelo tarda ``MODEL_DELAY_H``
-horas en estar disponible. Así ``published_at_utc = t - 24·N h + MODEL_DELAY_H``.
+horas en estar disponible. Como cada fila lleva también la radiación de la marca ``t+1 h``
+(ver abajo), ``published_at_utc = t + 1 h - 24·N h + MODEL_DELAY_H``.
 Con N=2 toda la hora del día D queda antes del cierre de D-1; con N=1 solo las primeras
 horas del día. Pendiente de verificar con datos reales (ver ``docs/decisions.md``).
 
-Convención temporal: ``delivery_start_utc`` es la marca de tiempo de Open-Meteo en UTC.
-Temperatura, viento y nubosidad son instantáneos; ``shortwave_radiation`` es la media de
-la hora **anterior** a esa marca.
+Convención temporal: ``delivery_start_utc`` = ``t`` es el inicio de la hora de entrega.
+Temperatura, viento y nubosidad son los instantáneos de Open-Meteo en ``t``. Open-Meteo da
+``shortwave_radiation`` como media de la hora **anterior** a su marca, así que la fila ``t``
+guarda la de la marca ``t+1 h``: la media de ``[t, t+1 h)``, alineada con la entrega.
+Por eso cada descarga pide un día más del tramo (la última hora necesita la marca
+siguiente) y los tramos se solapan.
 """
 
 from __future__ import annotations
@@ -90,7 +94,8 @@ def raw_path(start: date, end: date) -> Path:
 def download(start: date, end: date, session: requests.Session, retries: int = 4) -> Path:
     """Descarga un tramo de fechas (todas las ubicaciones) y guarda el JSON sin tocar."""
     locations = load_locations()
-    params = request_params(locations, start, end)
+    # un día más: la radiación de la última hora sale de la marca siguiente
+    params = request_params(locations, start, end + timedelta(days=1))
     for attempt in range(1, retries + 1):
         try:
             r = session.get(API_URL, params=params, headers=HEADERS, timeout=120)
@@ -152,6 +157,8 @@ def parse_response(payload: dict, model: str = MODEL) -> pd.DataFrame:
                 df[v] = pd.to_numeric(pd.Series(hourly.get(f"{v}_previous_day{n}",
                                                             [None] * len(times))),
                                       errors="coerce").to_numpy(dtype=float)
+            df["shortwave_radiation"] = _align_hour_ending(df["delivery_start_utc"],
+                                                           df["shortwave_radiation"])
             frames.append(df)
     out = pd.concat(frames, ignore_index=True)
     out = out.dropna(subset=list(VARIABLES), how="all")
@@ -160,9 +167,21 @@ def parse_response(payload: dict, model: str = MODEL) -> pd.DataFrame:
     return out[COLUMNS].reset_index(drop=True)
 
 
-def published_at(valid: pd.Series, lead_days: pd.Series) -> pd.Series:
+def _align_hour_ending(times: pd.Series, values: pd.Series) -> pd.Series:
+    """Media de la hora anterior a cada marca → media de la hora que empieza en cada fila.
+
+    El valor de la fila ``t`` pasa a ser el de la marca ``t+1 h``; si esa marca no está
+    (fin del tramo o hueco), queda vacío.
+    """
+    nxt = values.shift(-1)
+    contiguous = (times.shift(-1) - times) == pd.Timedelta(hours=1)
+    return nxt.where(contiguous)
+
+
+def published_at(start: pd.Series, lead_days: pd.Series) -> pd.Series:
     """Cota superior de la hora de publicación (ver docstring del módulo)."""
-    return valid - pd.to_timedelta(24 * lead_days, unit="h") + pd.Timedelta(hours=MODEL_DELAY_H)
+    return (start + pd.Timedelta(hours=1 + MODEL_DELAY_H)
+            - pd.to_timedelta(24 * lead_days, unit="h"))
 
 
 # --------------------------------------------------------------------- procesado
