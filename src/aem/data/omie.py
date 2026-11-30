@@ -287,9 +287,9 @@ def merge_with_existing(new: pd.DataFrame) -> pd.DataFrame:
 def rows_from_entsoe(prices: pd.DataFrame, d: date) -> pd.DataFrame:
     """Filas con el esquema de OMIE para el día ``d`` a partir de precios de ENTSO-E.
 
-    ``prices`` es ``data/processed/entsoe_da_prices.parquet``. ES y PT salen de la misma
-    subasta (MIBEL), así que ENTSO-E publica el mismo resultado que OMIE. Se usa la
-    resolución oficial del día (60 min antes del 01/10/2025, 15 min desde entonces).
+    ``prices`` es ``data/processed/entsoe_da_prices/`` (solo subasta diaria). ES y PT
+    salen de la misma subasta (MIBEL), así que ENTSO-E publica el mismo resultado que OMIE.
+    Se usa la resolución oficial del día (60 min antes del 01/10/2025, 15 min desde entonces).
     """
     res = 15 if d >= QH_START else 60
     sel = prices[(prices["delivery_date"] == d) & (prices["resolution_min"] == res)]
@@ -395,7 +395,7 @@ def main(argv: list[str] | None = None) -> None:
     elif a.cmd == "rebuild":
         build_processed()
     elif a.cmd == "fill-gaps":
-        prices = ROOT / "data" / "processed" / "entsoe_da_prices.parquet"
+        prices = ROOT / "data" / "processed" / "entsoe_da_prices"
         log.info("Días rellenados con ENTSO-E: %s", fill_gaps_from_entsoe(prices))
 
     if a.cmd in ("backfill", "update", "check", "fill-gaps"):

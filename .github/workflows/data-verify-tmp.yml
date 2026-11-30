@@ -23,14 +23,15 @@ jobs:
           python-version: "3.11"
           cache: pip
       - run: pip install -e .
-      - name: Muestras crudas de precios
+      - name: ENTSO-E precios (solo subasta diaria)
         continue-on-error: true
-        run: python scripts/verify_sample_tmp.py
-      - name: OMIE 2025-10-30 (versión .3)
+        run: python -m aem.data.entsoe --datasets da_prices backfill --start 2019-01-01
+      - name: OMIE fill-gaps
         continue-on-error: true
-        run: |
-          python -c "from datetime import date; import requests; from aem.data import omie; print(omie.download_day(date(2025,10,30), requests.Session(), overwrite=True))"
-          python -m aem.data.omie rebuild
+        run: python -m aem.data.omie fill-gaps
+      - name: Informe
+        continue-on-error: true
+        run: python scripts/verify_data_tmp.py
       - name: Commit
         if: always()
         run: |
@@ -38,5 +39,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/processed/ data/verify/ || true
           git diff --cached --quiet && exit 0
-          git commit -m "data: verify samples (temporary)"
+          git commit -m "data: ENTSO-E day-ahead prices (verify run)"
           git pull --rebase && git push

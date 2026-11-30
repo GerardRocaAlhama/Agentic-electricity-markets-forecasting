@@ -50,17 +50,24 @@ def test_load_forecast_a01_gap_is_nan_and_published_10h_d_minus_1():
     assert (df["published_at_utc"] == pd.Timestamp("2024-01-14 09:00", tz="UTC")).all()
 
 
-def test_generation_types_and_consumption():
+def test_generation_wide_types_and_consumption():
     long = parse_document((FIX / "entsoe_a75_generation.xml").read_bytes())
     df = to_dataset("generation_actual", long)
-    solar = df[df["psr_type"] == "solar"]
-    pumped = df[df["psr_type"] == "hydro_pumped_storage"]
-    assert list(solar["generation_mw"]) == [15000, 15200]
-    assert not solar["is_consumption"].any()
-    assert pumped["is_consumption"].all()
+    assert len(df) == 2  # una fila por cuarto de hora
+    assert list(df["solar_mw"]) == [15000, 15200]
+    assert list(df["hydro_pumped_storage_consumption_mw"]) == [3000, 3100]
     assert (df["zone"] == "ES").all()
     # dato real: publicado como muy tarde 1 h después del fin del periodo
     assert (df["published_at_utc"] == df["delivery_end_utc"] + pd.Timedelta("1h")).all()
+
+
+def test_prices_keep_only_day_ahead_not_intraday_auctions():
+    # ES publica en A44 la subasta diaria (contrato A01) y las IDA (A07, posición 1-3)
+    long = parse_document((FIX / "entsoe_a44_es_with_ida.xml").read_bytes())
+    assert set(long["contract_type"]) == {"A01", "A07"}
+    df = to_dataset("da_prices", long)
+    assert len(df) == 4
+    assert list(df["price_eur_mwh"]) == [35.01, 30.0, 30.0, 29.07]
 
 
 def test_acknowledgement_is_empty():

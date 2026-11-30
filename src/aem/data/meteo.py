@@ -34,6 +34,8 @@ import pandas as pd
 import requests
 import yaml
 
+from aem.data.partitioned import read_dataset, upsert
+
 log = logging.getLogger(__name__)
 
 API_URL = "https://previous-runs-api.open-meteo.com/v1/forecast"
@@ -42,7 +44,7 @@ HEADERS = {"User-Agent": "aem-research/0.1 (+python-requests)"}
 ROOT = Path(__file__).resolve().parents[3]
 CONFIG = ROOT / "configs" / "es.yaml"
 RAW_DIR = ROOT / "data" / "raw" / "meteo"
-PROCESSED = ROOT / "data" / "processed" / "meteo_forecast.parquet"
+PROCESSED = ROOT / "data" / "processed" / "meteo_forecast"  # un parquet por mes
 
 VARIABLES = ("temperature_2m", "wind_speed_100m", "shortwave_radiation", "cloud_cover")
 UNITS = {"temperature_2m": "°C", "wind_speed_100m": "m/s", "shortwave_radiation": "W/m²",
@@ -166,22 +168,15 @@ def published_at(valid: pd.Series, lead_days: pd.Series) -> pd.Series:
 # --------------------------------------------------------------------- procesado
 
 
+UNIQUE = ("location", "lead_days", "model", "delivery_start_utc")
+
+
 def build_processed(raw_dir: Path = RAW_DIR) -> pd.DataFrame:
-    files = sorted(raw_dir.rglob("previous_runs_*.json"))
-    frames = [parse_response(json.loads(f.read_text())) for f in files]
-    if PROCESSED.exists():
-        frames.insert(0, pd.read_parquet(PROCESSED))
-    if not frames:
-        raise FileNotFoundError(f"No hay datos en {raw_dir}")
-    df = (
-        pd.concat(frames, ignore_index=True)
-        .drop_duplicates(subset=["delivery_start_utc", "location", "lead_days", "model"],
-                         keep="last")
-        .sort_values(["location", "lead_days", "delivery_start_utc"])
-        .reset_index(drop=True)
-    )
-    PROCESSED.parent.mkdir(parents=True, exist_ok=True)
-    df.to_parquet(PROCESSED, index=False)
+    for f in sorted(raw_dir.rglob("previous_runs_*.json")):
+        written = upsert(PROCESSED, parse_response(json.loads(f.read_text())), UNIQUE)
+        if written:
+            log.info("meteo: actualizado %s", ", ".join(written))
+    df = read_dataset(PROCESSED)
     log.info("Guardado %s (%d filas, %s a %s)", PROCESSED.name, len(df),
              df["delivery_start_utc"].min(), df["delivery_start_utc"].max())
     return df

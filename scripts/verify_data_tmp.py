@@ -6,7 +6,6 @@ from datetime import date
 from pathlib import Path
 
 import pandas as pd
-import requests
 
 from aem.data import entsoe, meteo, omie
 
@@ -23,11 +22,10 @@ def section(t: str) -> None:
     p(f"\n## {t}\n")
 
 
-section("OMIE 2025-10-30: ¿existe el fichero?")
-for v in (1, 2, 3):
-    r = requests.get(omie.day_url(date(2025, 10, 30), v), headers=omie.HEADERS, timeout=60)
-    head = r.content[:120].decode("latin-1", "replace").replace("\n", " | ")
-    p(f"- versión .{v}: HTTP {r.status_code}, {len(r.content)} bytes, empieza: `{head}`")
+def size_mb(path: Path) -> float:
+    files = path.rglob("*") if path.is_dir() else [path]
+    return sum(f.stat().st_size for f in files if f.is_file()) / 1e6
+
 
 section("ENTSO-E: resumen por dataset")
 DST = [date(2025, 3, 30), date(2025, 10, 26), date(2025, 10, 30), date(2025, 11, 5)]
@@ -37,11 +35,12 @@ for name, ds in entsoe.DATASETS.items():
         p(f"### {name}: NO HAY PARQUET")
         continue
     df = pd.read_parquet(path)
-    p(f"### {name}  ({path.stat().st_size / 1e6:.2f} MB, {len(df)} filas)")
+    p(f"### {name}  ({size_mb(path):.2f} MB, {len(df)} filas)")
     keys = [c for c in ds.unique if c not in ("delivery_start_utc", "resolution_min")]
     g = df.groupby(keys).agg(first=("delivery_date", "min"), last=("delivery_date", "max"),
                              n=("delivery_date", "size"),
-                             nan=(ds.value_col, lambda s: int(s.isna().sum())))
+                             nan=(entsoe.value_columns(name, df)[0],
+                                  lambda s: int(s.isna().sum())))
     p("```\n" + g.to_string() + "\n```")
     df["year"] = pd.to_datetime(df["delivery_date"]).dt.year
     p("resolución por año:\n```\n"
@@ -85,7 +84,7 @@ if "source" in om:
 section("Open-Meteo")
 if meteo.PROCESSED.exists():
     mt = pd.read_parquet(meteo.PROCESSED)
-    p(f"{meteo.PROCESSED.stat().st_size / 1e6:.2f} MB, {len(mt)} filas")
+    p(f"{size_mb(meteo.PROCESSED):.2f} MB, {len(mt)} filas")
     g = mt.groupby(["location", "lead_days"]).agg(
         first=("delivery_start_utc", "min"), last=("delivery_start_utc", "max"),
         n=("delivery_start_utc", "size"))

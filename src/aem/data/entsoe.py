@@ -42,6 +42,7 @@ import pandas as pd
 import requests
 
 from aem.data.availability import local_time_on_day_before
+from aem.data.partitioned import read_dataset, upsert
 
 log = logging.getLogger(__name__)
 
@@ -74,8 +75,12 @@ PSR_TYPES = {
 
 LONG_COLUMNS = [
     "delivery_start_utc", "delivery_end_utc", "resolution_min", "value",
-    "in_domain", "out_domain", "psr_type", "business_type",
+    "in_domain", "out_domain", "psr_type", "business_type", "contract_type", "sequence",
 ]
+# Precios A44: contract_MarketAgreement.type A01 = subasta diaria (SDAC). Verificado: para
+# ES, ENTSO-E devuelve además series A07 (subastas intradiarias IDA1-3, posición 1-3 en
+# classificationSequence), que se publican después del cierre y no son el day-ahead.
+DAY_AHEAD_CONTRACT = "A01"
 
 
 # --------------------------------------------------------------------- datasets
@@ -131,8 +136,8 @@ DATASETS: dict[str, Dataset] = {
     "generation_actual": Dataset(
         "generation_actual",
         lambda z: {"documentType": "A75", "processType": "A16", "in_Domain": ZONES[z]},
-        ("ES",), "generation_mw",
-        ("zone", "psr_type", "is_consumption", "delivery_start_utc", "resolution_min"),
+        ("ES",), "generation_mw",  # se guarda en ancho: una columna <tipo>_mw por tecnología
+        ("zone", "delivery_start_utc", "resolution_min"),
         "reg543_art16_1b_end_plus_1h",
     ),
     "flows": Dataset(
@@ -144,7 +149,8 @@ DATASETS: dict[str, Dataset] = {
 
 
 def processed_path(name: str) -> Path:
-    return PROCESSED_DIR / f"entsoe_{name}.parquet"
+    """Directorio con un parquet por mes (ver ``partitioned.py``)."""
+    return PROCESSED_DIR / f"entsoe_{name}"
 
 
 # ------------------------------------------------------------------------ parseo
@@ -198,6 +204,8 @@ def parse_document(xml: bytes | str) -> pd.DataFrame:
         psr = _child_text(ts, "psrType")
         curve = attrs.get("curveType") or "A01"
         business = attrs.get("businessType")
+        contract = attrs.get("contract_MarketAgreement.type")
+        seq = attrs.get("classificationSequence_AttributeInstanceComponent.position")
         for period in (el for el in ts if _local(el.tag) == "Period"):
             start = _ts(_child_text(period, "start") or "")
             end = _ts(_child_text(period, "end") or "")
@@ -219,7 +227,7 @@ def parse_document(xml: bytes | str) -> pd.DataFrame:
                     v = last if curve == "A03" else float("nan")
                 t0 = start + pd.Timedelta(minutes=res * (pos - 1))
                 rows.append((t0, t0 + pd.Timedelta(minutes=res), res, v,
-                             in_dom, out_dom, psr, business))
+                             in_dom, out_dom, psr, business, contract, seq))
 
     df = pd.DataFrame(rows, columns=LONG_COLUMNS)
     for c in ("delivery_start_utc", "delivery_end_utc"):
@@ -256,10 +264,20 @@ def published_at(dataset: str, df: pd.DataFrame) -> pd.Series:
 # ------------------------------------------------------- de largo a cada dataset
 
 
+# Tecnologías que ENTSO-E publica para ES pero siempre a 0 MW (verificado 2019-2026):
+# no se guardan.
+ALWAYS_ZERO_ES = {"coal_gas", "geothermal", "marine", "oil_shale", "peat", "wind_offshore"}
+
+
 def to_dataset(name: str, long: pd.DataFrame) -> pd.DataFrame:
     """Da a un DataFrame largo de ``parse_document`` el esquema final del dataset."""
     ds = DATASETS[name]
     df = long.copy()
+    if name == "da_prices":
+        # Solo la subasta diaria; las series A07 son las subastas intradiarias (IDA).
+        df = df[df["contract_type"].isna() | (df["contract_type"] == DAY_AHEAD_CONTRACT)]
+    if name == "generation_actual":
+        return _generation_wide(df)
     if name == "flows":
         df["from_zone"] = df["out_domain"].map(EIC_TO_ZONE)
         df["to_zone"] = df["in_domain"].map(EIC_TO_ZONE)
@@ -287,6 +305,39 @@ def to_dataset(name: str, long: pd.DataFrame) -> pd.DataFrame:
         .sort_values([*keep, "delivery_start_utc", "resolution_min"])
         .reset_index(drop=True)
     )
+
+
+def _generation_wide(df: pd.DataFrame) -> pd.DataFrame:
+    """Generación real en ancho: una columna ``<tecnología>_mw`` por tipo y
+    ``<tecnología>_consumption_mw`` para consumo (bombeo, baterías)."""
+    df = df.assign(zone=df["in_domain"].fillna(df["out_domain"]).map(EIC_TO_ZONE),
+                   psr=df["psr_type"].map(PSR_TYPES).fillna(df["psr_type"]))
+    df = df[~df["psr"].isin(ALWAYS_ZERO_ES)]
+    # Una serie con solo outBiddingZone es consumo (p. ej. bombeo).
+    cons = df["in_domain"].isna() & df["out_domain"].notna()
+    df["col"] = df["psr"] + cons.map({True: "_consumption_mw", False: "_mw"})
+    idx = ["delivery_start_utc", "delivery_end_utc", "resolution_min", "zone"]
+    wide = (
+        df.drop_duplicates(subset=[*idx, "col"], keep="last")
+        .set_index([*idx, "col"])["value"]
+        .unstack("col")
+        .reset_index()
+    )
+    wide.columns.name = None
+    value_cols = sorted(c for c in wide.columns if c not in idx)
+    wide["delivery_date"] = _delivery_date_local(wide["delivery_start_utc"])
+    wide["published_at_utc"] = published_at("generation_actual", wide)
+    wide["published_rule"] = DATASETS["generation_actual"].published_rule
+    cols = ["delivery_start_utc", "delivery_end_utc", "delivery_date", "resolution_min",
+            "zone", *value_cols, "published_at_utc", "published_rule"]
+    return wide[cols].sort_values(["zone", "delivery_start_utc", "resolution_min"]) \
+        .reset_index(drop=True)
+
+
+def value_columns(name: str, df: pd.DataFrame) -> list[str]:
+    if name == "generation_actual":
+        return [c for c in df.columns if c.endswith("_mw")]
+    return [DATASETS[name].value_col]
 
 
 # ---------------------------------------------------------------------- descarga
@@ -389,26 +440,18 @@ def download_range(names: Iterable[str], start: date, end: date) -> list[str]:
 
 
 def build_processed(name: str) -> pd.DataFrame:
-    """Parsea todos los crudos de un dataset, une con el parquet y lo guarda."""
+    """Parsea los crudos de un dataset y actualiza solo los meses que cambian."""
     files = sorted((RAW_DIR / name).rglob("*.xml"))
-    frames = [parse_document(f.read_bytes()) for f in files]
-    frames = [f for f in frames if not f.empty]
-    new = to_dataset(name, pd.concat(frames, ignore_index=True)) if frames else None
     path = processed_path(name)
-    parts = [p for p in (pd.read_parquet(path) if path.exists() else None, new)
-             if p is not None]
-    if not parts:
-        raise FileNotFoundError(f"No hay datos de {name}")
-    ds = DATASETS[name]
-    df = (
-        pd.concat(parts, ignore_index=True)
-        .drop_duplicates(subset=list(ds.unique), keep="last")
-        .sort_values(list(ds.unique))
-        .reset_index(drop=True)
-    )
-    path.parent.mkdir(parents=True, exist_ok=True)
-    df.to_parquet(path, index=False)
-    log.info("Guardado %s (%d filas, %s a %s)", path.name, len(df),
+    for f in files:  # fichero a fichero: un mes de A75 ya son cientos de miles de puntos
+        long = parse_document(f.read_bytes())
+        if long.empty:
+            continue
+        written = upsert(path, to_dataset(name, long), DATASETS[name].unique)
+        if written:
+            log.info("%s: actualizado %s", name, ", ".join(written))
+    df = read_dataset(path)
+    log.info("%s: %d filas, %s a %s", path.name, len(df),
              df["delivery_date"].min(), df["delivery_date"].max())
     return df
 
@@ -423,7 +466,7 @@ def check_quality(name: str, df: pd.DataFrame) -> list[str]:
         missing = sorted(set(days) - set(g["delivery_date"]))
         if missing:
             issues.append(f"{name} {key}: {len(missing)} días sin datos, p. ej. {missing[:3]}")
-    n_nan = int(df[ds.value_col].isna().sum())
+    n_nan = int(df[value_columns(name, df)].isna().sum().sum())
     if n_nan:
         issues.append(f"{name}: {n_nan} valores vacíos")
     return issues
