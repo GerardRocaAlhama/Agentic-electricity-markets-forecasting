@@ -9,6 +9,10 @@ Una línea por decisión: fecha, qué, por qué. Lo no verificado va como "pendi
 - 2026-11-30 · Datos procesados en git (parquet pequeño) para que el pipeline diario de
   GitHub Actions no tenga que rehacer el histórico; crudos fuera de git.
 - 2026-11-30 · Todo en UTC por dentro; día de entrega en hora de Madrid.
-- Pendiente · Confirmar con un fichero real que en `marginalpdbc` la columna 5 es PT y la 6
-  es ES (en casi todas las horas coinciden; buscar una hora con separación de mercados).
-- Pendiente · Confirmar si OMIE publica zips anuales para años con 15 min.
+- 2026-11-30 · Verificado: en `marginalpdbc` la columna 5 es PT y la 6 es ES. Las medias
+  anuales de la columna 6 coinciden con las publicadas para España (2022: 167,52; 2023:
+  87,10; 2024: 63,04 EUR/MWh).
+- 2026-11-30 · OMIE publica zips anuales hasta 2022; de 2023 en adelante el backfill baja
+  ficheros diarios. Paso a 15 min confirmado en los datos el 01/10/2025 (96 periodos;
+  92 y 100 en los cambios de hora).
+- Pendiente · Falta el día 2025-10-30 en OMIE (el fichero diario no se pudo descargar).
