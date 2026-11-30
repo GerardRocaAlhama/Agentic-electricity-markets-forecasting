@@ -1,18 +1,12 @@
 # Verificación con datos reales
 
-## OMIE 2025-10-30: ¿existe el fichero?
-
-- versión .1: HTTP 404, 26872 bytes, empieza: `<!DOCTYPE html> | <html lang="es" dir="ltr"> |   <head> |     <meta charset="utf-8" /> | <script async src="https://www.googleta`
-- versión .2: HTTP 404, 26872 bytes, empieza: `<!DOCTYPE html> | <html lang="es" dir="ltr"> |   <head> |     <meta charset="utf-8" /> | <script async src="https://www.googleta`
-- versión .3: HTTP 200, 2713 bytes, empieza: `MARGINALPDBC; | 2025;10;30;1;121.19;121.19; | 2025;10;30;2;121.16;121.16; | 2025;10;30;3;120.68;120.68; | 2025;10;30;4;120.2`
-
 ## ENTSO-E: resumen por dataset
 
-### da_prices  (3.41 MB, 302937 filas)
+### da_prices  (2.55 MB, 300441 filas)
 ```
            first        last       n  nan
 zone                                     
-ES    2019-01-01  2026-12-01  102651    0
+ES    2019-01-01  2026-12-01  100155    0
 FR    2019-01-01  2026-12-01  100131    0
 PT    2019-01-01  2026-12-01  100155    0
 ```
@@ -26,7 +20,7 @@ year
 2022                0  26280
 2023                0  26280
 2024                0  26352
-2025            29100  19629
+2025            26604  19629
 2026            96384      0
 ```
 - 2025-03-30: ('ES', 60)=23, ('FR', 60)=23, ('PT', 60)=23
@@ -34,7 +28,7 @@ year
 - 2025-10-30: ('ES', 15)=96, ('FR', 15)=96, ('PT', 15)=96
 - 2025-11-05: ('ES', 15)=96, ('FR', 15)=96, ('PT', 15)=96
 - calidad: da_prices ('FR',): 1 días sin datos, p. ej. [datetime.date(2026, 11, 21)]
-### load_forecast  (3.43 MB, 188489 filas)
+### load_forecast  (3.88 MB, 188489 filas)
 ```
            first        last       n  nan
 zone                                     
@@ -57,7 +51,7 @@ year
 - 2025-10-26: ('ES', 15)=100
 - 2025-10-30: ('ES', 15)=96
 - 2025-11-05: ('ES', 15)=96
-### load_actual  (4.81 MB, 188224 filas)
+### load_actual  (4.98 MB, 188224 filas)
 ```
            first        last       n  nan
 zone                                     
@@ -81,7 +75,7 @@ year
 - 2025-10-30: ('ES', 15)=96
 - 2025-11-05: ('ES', 15)=96
 - calidad: load_actual ('ES',): 1 días sin datos, p. ej. [datetime.date(2025, 4, 29)]
-### ws_forecast  (6.46 MB, 373354 filas)
+### ws_forecast  (4.64 MB, 373354 filas)
 ```
                         first        last       n  nan
 zone psr_type                                         
@@ -107,62 +101,32 @@ year
 - 2025-11-05: ('ES', 'solar', 15)=96, ('ES', 'wind_onshore', 15)=96
 - calidad: ws_forecast ('ES', 'solar'): 14 días sin datos, p. ej. [datetime.date(2024, 12, 7), datetime.date(2024, 12, 8), datetime.date(2024, 12, 9)]
 - calidad: ws_forecast ('ES', 'wind_onshore'): 23 días sin datos, p. ej. [datetime.date(2020, 1, 5), datetime.date(2024, 6, 2), datetime.date(2025, 3, 31)]
-### generation_actual  (82.13 MB, 3979391 filas)
+### generation_actual  (8.63 MB, 188215 filas)
 ```
-                                               first        last       n  nan
-zone psr_type             is_consumption                                     
-ES   biomass              False           2019-01-01  2026-11-30  188215    0
-     coal_gas             False           2019-01-01  2026-11-30  188215    0
-     energy_storage       False           2025-10-30  2026-11-30   38033    0
-                          True            2025-10-30  2026-11-30   38033    0
-     gas                  False           2019-01-01  2026-11-30  188214    0
-     geothermal           False           2019-01-01  2026-11-30  188215    0
-     hard_coal            False           2019-01-01  2026-11-30  188215    0
-     hydro_pumped_storage False           2022-08-06  2026-11-30  139026    0
-                          True            2019-01-01  2026-11-30  188215    0
-     hydro_reservoir      False           2019-01-01  2026-11-30  188215    0
-     hydro_run_of_river   False           2019-01-01  2026-11-30  188215    0
-     lignite              False           2019-01-01  2026-11-30  188215    0
-     marine               False           2019-01-01  2026-11-30  188215    0
-     nuclear              False           2019-01-01  2026-11-30  188215    0
-     oil                  False           2019-01-01  2026-11-30  188215    0
-     oil_shale            False           2019-01-01  2026-11-30  188215    0
-     other                False           2019-01-01  2026-11-30  188215    0
-     other_renewable      False           2019-01-01  2026-11-30  188215    0
-     peat                 False           2019-01-01  2026-11-30  188215    0
-     solar                False           2019-01-01  2026-11-30  188215    0
-     waste                False           2019-01-01  2026-11-30  188215    0
-     wind_offshore        False           2019-01-01  2026-11-30  188215    0
-     wind_onshore         False           2019-01-01  2026-11-30  188215    0
+           first        last       n  nan
+zone                                     
+ES    2019-01-01  2026-11-30  188215    0
 ```
 resolución por año:
 ```
-resolution_min      15      60
-year                          
-2019                 0  175100
-2020                 0  175660
-2021                 0  175200
-2022            430002   68180
-2023            735756       0
-2024            737793       0
-2025            744827       0
-2026            736873       0
+resolution_min     15    60
+year                       
+2019                0  8755
+2020                0  8783
+2021                0  8760
+2022            21404  3409
+2023            35036     0
+2024            35133     0
+2025            34897     0
+2026            32038     0
 ```
-- 2025-03-30: ('ES', 'biomass', False, 15)=92, ('ES', 'coal_gas', False, 15)=92, ('ES', 'gas', False, 15)=92, ('ES', 'geothermal', False, 15)=92, ('ES', 'hard_coal', False, 15)=92, ('ES', 'hydro_pumped_storage', False, 15)=92, ('ES', 'hydro_pumped_storage', True, 15)=92, ('ES', 'hydro_reservoir', False, 15)=92, ('ES', 'hydro_run_of_river', False, 15)=92, ('ES', 'lignite', False, 15)=92, ('ES', 'marine', False, 15)=92, ('ES', 'nuclear', False, 15)=92, ('ES', 'oil', False, 15)=92, ('ES', 'oil_shale', False, 15)=92, ('ES', 'other', False, 15)=92, ('ES', 'other_renewable', False, 15)=92, ('ES', 'peat', False, 15)=92, ('ES', 'solar', False, 15)=92, ('ES', 'waste', False, 15)=92, ('ES', 'wind_offshore', False, 15)=92, ('ES', 'wind_onshore', False, 15)=92
-- 2025-10-26: ('ES', 'biomass', False, 15)=99, ('ES', 'coal_gas', False, 15)=99, ('ES', 'gas', False, 15)=99, ('ES', 'geothermal', False, 15)=99, ('ES', 'hard_coal', False, 15)=99, ('ES', 'hydro_pumped_storage', False, 15)=99, ('ES', 'hydro_pumped_storage', True, 15)=99, ('ES', 'hydro_reservoir', False, 15)=99, ('ES', 'hydro_run_of_river', False, 15)=99, ('ES', 'lignite', False, 15)=99, ('ES', 'marine', False, 15)=99, ('ES', 'nuclear', False, 15)=99, ('ES', 'oil', False, 15)=99, ('ES', 'oil_shale', False, 15)=99, ('ES', 'other', False, 15)=99, ('ES', 'other_renewable', False, 15)=99, ('ES', 'peat', False, 15)=99, ('ES', 'solar', False, 15)=99, ('ES', 'waste', False, 15)=99, ('ES', 'wind_offshore', False, 15)=99, ('ES', 'wind_onshore', False, 15)=99
-- 2025-10-30: ('ES', 'biomass', False, 15)=96, ('ES', 'coal_gas', False, 15)=96, ('ES', 'energy_storage', False, 15)=43, ('ES', 'energy_storage', True, 15)=43, ('ES', 'gas', False, 15)=96, ('ES', 'geothermal', False, 15)=96, ('ES', 'hard_coal', False, 15)=96, ('ES', 'hydro_pumped_storage', False, 15)=96, ('ES', 'hydro_pumped_storage', True, 15)=96, ('ES', 'hydro_reservoir', False, 15)=96, ('ES', 'hydro_run_of_river', False, 15)=96, ('ES', 'lignite', False, 15)=96, ('ES', 'marine', False, 15)=96, ('ES', 'nuclear', False, 15)=96, ('ES', 'oil', False, 15)=96, ('ES', 'oil_shale', False, 15)=96, ('ES', 'other', False, 15)=96, ('ES', 'other_renewable', False, 15)=96, ('ES', 'peat', False, 15)=96, ('ES', 'solar', False, 15)=96, ('ES', 'waste', False, 15)=96, ('ES', 'wind_offshore', False, 15)=96, ('ES', 'wind_onshore', False, 15)=96
-- 2025-11-05: ('ES', 'biomass', False, 15)=96, ('ES', 'coal_gas', False, 15)=96, ('ES', 'energy_storage', False, 15)=96, ('ES', 'energy_storage', True, 15)=96, ('ES', 'gas', False, 15)=96, ('ES', 'geothermal', False, 15)=96, ('ES', 'hard_coal', False, 15)=96, ('ES', 'hydro_pumped_storage', False, 15)=96, ('ES', 'hydro_pumped_storage', True, 15)=96, ('ES', 'hydro_reservoir', False, 15)=96, ('ES', 'hydro_run_of_river', False, 15)=96, ('ES', 'lignite', False, 15)=96, ('ES', 'marine', False, 15)=96, ('ES', 'nuclear', False, 15)=96, ('ES', 'oil', False, 15)=96, ('ES', 'oil_shale', False, 15)=96, ('ES', 'other', False, 15)=96, ('ES', 'other_renewable', False, 15)=96, ('ES', 'peat', False, 15)=96, ('ES', 'solar', False, 15)=96, ('ES', 'waste', False, 15)=96, ('ES', 'wind_offshore', False, 15)=96, ('ES', 'wind_onshore', False, 15)=96
-- calidad: generation_actual ('ES', 'biomass', False): 1 días sin datos, p. ej. [datetime.date(2025, 4, 29)]
-- calidad: generation_actual ('ES', 'coal_gas', False): 1 días sin datos, p. ej. [datetime.date(2025, 4, 29)]
-- calidad: generation_actual ('ES', 'gas', False): 1 días sin datos, p. ej. [datetime.date(2025, 4, 29)]
-- calidad: generation_actual ('ES', 'geothermal', False): 1 días sin datos, p. ej. [datetime.date(2025, 4, 29)]
-- calidad: generation_actual ('ES', 'hard_coal', False): 1 días sin datos, p. ej. [datetime.date(2025, 4, 29)]
-- calidad: generation_actual ('ES', 'hydro_pumped_storage', False): 127 días sin datos, p. ej. [datetime.date(2022, 8, 7), datetime.date(2022, 8, 9), datetime.date(2022, 8, 10)]
-- calidad: generation_actual ('ES', 'hydro_pumped_storage', True): 1 días sin datos, p. ej. [datetime.date(2025, 4, 29)]
-- calidad: generation_actual ('ES', 'hydro_reservoir', False): 1 días sin datos, p. ej. [datetime.date(2025, 4, 29)]
-- calidad: generation_actual ('ES', 'hydro_run_of_river', False): 1 días sin datos, p. ej. [datetime.date(2025, 4, 29)]
-- calidad: generation_actual ('ES', 'lignite', False): 1 días sin datos, p. ej. [datetime.date(2025, 4, 29)]
-### flows  (12.90 MB, 551065 filas)
+- 2025-03-30: ('ES', 15)=92
+- 2025-10-26: ('ES', 15)=99
+- 2025-10-30: ('ES', 15)=96
+- 2025-11-05: ('ES', 15)=96
+- calidad: generation_actual ('ES',): 1 días sin datos, p. ej. [datetime.date(2025, 4, 29)]
+- calidad: generation_actual: 349554 valores vacíos
+### flows  (5.62 MB, 551065 filas)
 ```
                         first        last       n  nan
 from_zone to_zone                                     
@@ -192,16 +156,8 @@ year
 
 ## ENTSO-E vs OMIE (mismo precio MIBEL)
 
-- ES: 100059 periodos comunes, |dif| máx 183.5500, 38634 con dif > 0,01
-```
-             delivery_start_utc  resolution_min  price_eur_mwh  price_es
-59159 2025-09-30 22:00:00+00:00              15         102.75    105.10
-59160 2025-09-30 22:15:00+00:00              15         109.24    104.24
-59161 2025-09-30 22:30:00+00:00              15         107.28    102.28
-59162 2025-09-30 22:45:00+00:00              15         105.97    102.00
-59163 2025-09-30 23:00:00+00:00              15         111.63    106.63
-```
-- PT: 100059 periodos comunes, |dif| máx 0.0000, 0 con dif > 0,01
+- ES: 100155 periodos comunes, |dif| máx 0.0000, 0 con dif > 0,01
+- PT: 100155 periodos comunes, |dif| máx 0.0000, 0 con dif > 0,01
 
 ## Previsión vs real de carga (sanity)
 
@@ -210,12 +166,12 @@ year
 ## OMIE tras fill-gaps
 
 - días ausentes: []
-- filas por fuente: {'omie': 100059, 'entsoe': 96}
-- días rellenados: [datetime.date(2025, 10, 30)]
+- filas por fuente: {'omie': 100155}
+- días rellenados: []
 
 ## Open-Meteo
 
-4.98 MB, 594720 filas
+3.00 MB, 594720 filas
 ```
                                         first                      last      n
 location  lead_days                                                           
