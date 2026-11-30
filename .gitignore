@@ -1,0 +1,12 @@
+# datos crudos: se regeneran con el pipeline
+data/raw/
+# entornos y caches
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+.ipynb_checkpoints/
+# secretos
+.env

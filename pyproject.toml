@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aem"
+version = "0.1.0"
+description = "Day-ahead electricity price forecasting (ES at 15-min, later CH) with an agentic daily report"
+requires-python = ">=3.11"
+dependencies = [
+    "pandas>=2.2",
+    "pyarrow>=15",
+    "requests>=2.31",
+    "pyyaml>=6",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.5"]
+models = ["scikit-learn>=1.4", "epftoolbox @ git+https://github.com/jeslago/epftoolbox.git"]
+entsoe = ["entsoe-py>=0.6"]
+
+[project.scripts]
+aem-omie = "aem.data.omie:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

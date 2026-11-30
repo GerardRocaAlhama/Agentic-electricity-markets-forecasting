@@ -1,0 +1,9 @@
+# Configuración de la zona España (OMIE / MIBEL)
+zone: ES
+timezone: Europe/Madrid          # solo para mostrar; todo se guarda en UTC
+history_start: "2019-01-01"      # incluye la crisis de 2022
+qh_start: "2025-10-01"           # primer día del day-ahead a 15 minutos
+target: price_es                 # EUR/MWh
+sources:
+  omie:
+    processed: data/processed/omie_da_prices.parquet
