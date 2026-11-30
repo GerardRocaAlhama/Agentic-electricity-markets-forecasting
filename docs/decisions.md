@@ -22,3 +22,40 @@ Una línea por decisión: fecha, qué, por qué. Lo no verificado va como "pendi
   nueva por PR), cada uno dueño de sus carpetas. Detalle en `docs/agents.md`.
 - 2026-11-30 · Toda previsión se guarda con `published_at_utc` para poder filtrar lo
   disponible a las 12:00 CET de D-1.
+- 2026-11-30 · Corte de la subasta = 12:00 **hora de Madrid** de D-1 (11:00 UTC en invierno,
+  10:00 UTC en verano), más estricto en verano que "12:00 CET" fijo
+  (`aem.data.availability.cutoff_utc`).
+- 2026-11-30 · Verificado: el 2025-10-30 de OMIE existe solo como `marginalpdbc_20251030.3`
+  (.1 y .2 dan 404). `download_day` prueba ahora .1, .2 y .3; el día está en el parquet
+  con datos de OMIE. Si falta un día, `omie fill-gaps` lo rellena con ENTSO-E
+  (`source = "entsoe"`).
+- 2026-11-30 · Verificado: ENTSO-E A44 para ES devuelve, además de la subasta diaria
+  (`contract_MarketAgreement.type` A01), las subastas intradiarias IDA1-3 (A07, posición
+  1-3). Solo se guarda A01. Con ese filtro los precios ES y PT de ENTSO-E coinciden con
+  OMIE en los 100.155 periodos de 2019-2026 (dif. máx. 0,00); sin él, el de ES salía de
+  una IDA desde el 01/10/2025.
+- 2026-11-30 · ENTSO-E solo da la última versión de cada previsión: `published_at_utc` es el
+  plazo del Reglamento UE 543/2013 (cota superior). Carga D+1: 10:00 Madrid de D-1
+  (Art. 6.1.b, 2 h antes del cierre). Eólica/solar D+1: 17:00 de D-1 (Art. 14.1.d) → **no
+  disponible** para D. Precios: 13:00 de D-1 (Art. 12, 1 h tras el cierre). Reales (carga,
+  generación, flujos): fin del periodo + 1 h.
+- 2026-11-30 · Verificado (probe, 30/11 15:44 UTC = 16:44 Madrid): la previsión de carga de
+  D+1 ya estaba (96 cuartos) y la eólica/solar de D+1 **aún no** (0 puntos). El probe diario
+  (07:30, 08:30, 09:30 UTC) seguirá acumulando evidencia en
+  `data/processed/entsoe_publication_probe.csv`.
+- 2026-11-30 · Verificado: ENTSO-E ES pasa de 60 a 15 min en carga, eólica/solar y generación
+  a mediados de 2022, y en flujos ES-FR en 2023 y ES-PT en 2025. El esquema guarda
+  `resolution_min` por fila.
+- 2026-11-30 · Huecos conocidos de ENTSO-E: carga y generación reales del 29/04/2025 (día
+  siguiente al apagón), precio FR del 21/11/2026 (la API no lo tiene) y 14-23 días sueltos
+  de la previsión eólica/solar. No se rellenan.
+- 2026-11-30 · Meteo: Open-Meteo Previous Runs, modelo `ecmwf_ifs025`, 12 puntos de España
+  (config). Archivo desde el 04/02/2024 (día-1) y 05/02/2024 (día-2). `published_at_utc =
+  hora válida − 24·N h + 10 h` (pendiente de confirmar el retraso real del modelo). Con
+  N=2 todo D está disponible a las 12:00 de D-1; con N=1, solo las primeras horas. ~3 % de
+  horas sin viento a 100 m ni radiación. Reanálisis e Historical Forecast API descartados
+  por fuga.
+- 2026-11-30 · Los parquets de ENTSO-E y meteo se guardan por mes
+  (`data/processed/<fuente>_<dataset>/AAAA-MM.parquet`) para que el commit diario no
+  reescriba todo el histórico. La generación real va en ancho (`<tecnología>_mw`) y sin las
+  tecnologías siempre a 0 en ES. Total ~33 MB.
