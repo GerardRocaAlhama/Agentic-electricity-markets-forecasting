@@ -318,7 +318,7 @@ def fetch(session: requests.Session, params: dict[str, str], start: datetime,
     for attempt in range(1, retries + 1):
         try:
             r = session.get(API_URL, params={**query, "securityToken": _token()},
-                            headers=HEADERS, timeout=120)
+                            headers=HEADERS, timeout=90)
         except requests.RequestException as exc:
             log.warning("Error de red (%s) en %s, intento %d", type(exc).__name__, safe,
                         attempt)
@@ -379,6 +379,7 @@ def download_range(names: Iterable[str], start: date, end: date) -> list[str]:
                     log.error("%s", exc)
                     failed.append(f"{name} {key} {month:%Y-%m}")
                 time.sleep(0.2)  # muy por debajo del límite de 400 peticiones/min
+            log.info("%s %s: hasta %s descargado", name, key, f"{end:%Y-%m}")
     if failed:
         log.error("Meses que fallaron (%d): %s", len(failed), failed)
     return failed
@@ -485,12 +486,15 @@ def main(argv: list[str] | None = None) -> None:
     if a.cmd == "probe":
         print(probe().to_string(index=False))
         return
+    start = tomorrow - timedelta(days=getattr(a, "days", 0))
+    end = tomorrow
     if a.cmd == "backfill":
+        start = date.fromisoformat(a.start)
         end = date.fromisoformat(a.end) if a.end else tomorrow
-        download_range(names, date.fromisoformat(a.start), end)
-    elif a.cmd == "update":
-        download_range(names, tomorrow - timedelta(days=a.days), tomorrow)
     for name in names:
+        # Dataset a dataset: si el proceso se corta, lo ya bajado queda en su parquet.
+        if a.cmd in ("backfill", "update"):
+            download_range([name], start, end)
         if not (RAW_DIR / name).exists() and not processed_path(name).exists():
             continue
         df = build_processed(name)

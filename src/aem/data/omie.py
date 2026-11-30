@@ -111,7 +111,9 @@ def download_day(d: date, session: requests.Session, overwrite: bool = False) ->
     if path.exists() and not overwrite:
         return path
     body = None
-    for version in (1, 2):  # OMIE publica .1; .2 aparece solo si hay revisión
+    # OMIE publica .1; .2, .3… aparecen si hay revisión. Verificado: del 30/10/2025
+    # solo existe la versión .3 (ver docs/decisions.md).
+    for version in (1, 2, 3):
         body = _get(session, day_url(d, version))
         if body is not None:
             break

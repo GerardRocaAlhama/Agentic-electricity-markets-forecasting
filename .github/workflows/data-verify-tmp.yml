@@ -23,21 +23,14 @@ jobs:
           python-version: "3.11"
           cache: pip
       - run: pip install -e .
-      - name: Open-Meteo backfill
+      - name: Muestras crudas de precios
         continue-on-error: true
-        run: python -m aem.data.meteo backfill --start 2024-01-01
-      - name: ENTSO-E probe
+        run: python scripts/verify_sample_tmp.py
+      - name: OMIE 2025-10-30 (versión .3)
         continue-on-error: true
-        run: python -m aem.data.entsoe probe
-      - name: ENTSO-E backfill
-        continue-on-error: true
-        run: python -m aem.data.entsoe backfill --start 2019-01-01
-      - name: OMIE fill-gaps
-        continue-on-error: true
-        run: python -m aem.data.omie fill-gaps
-      - name: Informe
-        continue-on-error: true
-        run: python scripts/verify_data_tmp.py
+        run: |
+          python -c "from datetime import date; import requests; from aem.data import omie; print(omie.download_day(date(2025,10,30), requests.Session(), overwrite=True))"
+          python -m aem.data.omie rebuild
       - name: Commit
         if: always()
         run: |
@@ -45,5 +38,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/processed/ data/verify/ || true
           git diff --cached --quiet && exit 0
-          git commit -m "data: verify ENTSO-E and Open-Meteo with real downloads"
+          git commit -m "data: verify samples (temporary)"
           git pull --rebase && git push
