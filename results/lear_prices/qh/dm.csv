@@ -1,0 +1,3 @@
+model,vs,dm_stat,p_value,n_days,hac_lags
+lear_prices,naive_similar_day,-5.13148,0.0,365,7
+lear_prices,naive_d1,-3.120815,0.000902,365,7

@@ -1,0 +1,25 @@
+{
+  "commit": "7cfbbe29d3a4d43c4c781052e272d76e39ec2a60",
+  "generated_at_utc": "2026-12-01T09:55:28+00:00",
+  "config": "configs/es.yaml",
+  "target": "price_es",
+  "model": "lear_prices",
+  "windows_days": [
+    56,
+    84,
+    728,
+    1456
+  ],
+  "inputs": "precios D-1, D-2, D-3, D-7 (24 h cada uno) + 7 dummies de día",
+  "transform": "asinh((x - mediana) / (MAD/0.6745)), ajustada en cada ventana",
+  "lambda": "LassoLarsIC (AIC), una regresión por hora local",
+  "reference_model": "naive_similar_day",
+  "cutoff": "12:00 Europe/Madrid de D-1 (aem.data.availability.cutoff_utc)",
+  "price_publication": "13:00 Europe/Madrid de D-1 para los precios de D",
+  "resolution": "qh",
+  "test_start": "2025-12-01",
+  "test_end": "2026-11-30",
+  "qh_rule": "previsión horaria repetida en los 4 cuartos",
+  "n_forecast_rows": 140160,
+  "n_missing_forecasts": 0
+}

@@ -90,3 +90,9 @@ Una línea por decisión: fecha, qué, por qué. Lo no verificado va como "pendi
 - 2026-12-01 · Modeling: los ingenuos emparejan por hora de reloj de Madrid. Hueco del día
   de 23 h → último periodo anterior; hora repetida de 25 h en la referencia → primera
   aparición. Resultado: en ES, D-1 bate al día similar (rMAE 0,87 a 15 min y en horario).
+- 2026-12-01 · Modeling: LEAR horario propio con `sklearn.LassoLarsIC` en lugar de
+  `epftoolbox` (que arrastra TensorFlow). Días de 23/25 h normalizados a 24 horas solo con
+  datos del propio día (hueco = media de horas 01 y 03; hora repetida = media). Cuando
+  `n <= p + 1` (ventanas de 56 y 84 días) la varianza de ruido del AIC sale de la regresión
+  de cada hora sobre la misma hora de D-1. Las ventanas más largas que el histórico usan lo
+  que hay. Resultado test horario 2024-2026: rMAE 0,715 (D-1: 0,875).
