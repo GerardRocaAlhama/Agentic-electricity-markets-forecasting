@@ -12,7 +12,8 @@ Periodos (acordados con el humano el 01/12/2026, ver ``docs/decisions.md``):
   año. El test "oficial" para comparar con LEAR es desde 2024-01-01; 2023 queda para
   validación y 2022 como prueba de estrés.
 
-Cada carpeta lleva ``forecasts.parquet``, ``metrics_*.csv``, ``dm.csv``,
+Cada carpeta lleva ``forecasts.parquet``, ``metrics_*.csv`` (``metrics_test.csv`` solo
+con el test oficial), ``dm.csv`` (sobre el test oficial),
 ``metadata.json`` (commit, periodo, config) y gráficos ``.png``.
 """
 
@@ -36,6 +37,8 @@ PERIODS = {
     "qh": (date(2025, 12, 1), date(2026, 11, 30)),
     "hourly": (date(2019, 1, 8), date(2026, 11, 30)),
 }
+#: Inicio del test "oficial" (el que se compara con LEAR); antes es validación/estrés.
+TEST_FROM = {"qh": date(2025, 12, 1), "hourly": date(2024, 1, 1)}
 
 
 def _git_commit() -> str:
@@ -96,12 +99,13 @@ def plot_results(forecasts: pd.DataFrame, out_dir: Path, title: str) -> list[Pat
     err = forecasts.assign(ae=(forecasts["forecast"] - forecasts["actual"]).abs())
     daily = err.pivot_table(index="delivery_date", columns="model", values="ae", aggfunc="mean")
     daily.index = pd.to_datetime(daily.index)
+    window = 7 if len(daily) <= 400 else 30
     fig, ax = plt.subplots(figsize=(11, 4))
     for model in [REFERENCE, "naive_d1", "naive_d7"]:
         if model in daily:
-            ax.plot(daily.index, daily[model].rolling(7, min_periods=1).mean(),
+            ax.plot(daily.index, daily[model].rolling(window, min_periods=1).mean(),
                     color=colors[model], lw=1.5, label=model)
-    ax.set_ylabel("MAE diario, media móvil 7 días (EUR/MWh)")
+    ax.set_ylabel(f"MAE diario, media móvil {window} días (EUR/MWh)")
     ax.set_title(f"{title}: error diario de los ingenuos", loc="left")
     ax.grid(color=grid, lw=0.8)
     ax.spines[["top", "right"]].set_visible(False)
@@ -128,7 +132,9 @@ def run(resolution: str, config_path: Path, results_dir: Path, plots: bool = Tru
         summarize(forecasts, REFERENCE, by=by).round(4).to_csv(
             out_dir / f"metrics_{name}.csv", index=False
         )
-    dm_table(forecasts, REFERENCE).round(6).to_csv(out_dir / "dm.csv", index=False)
+    test = forecasts[forecasts["delivery_date"] >= TEST_FROM[resolution]]
+    summarize(test, REFERENCE).round(4).to_csv(out_dir / "metrics_test.csv", index=False)
+    dm_table(test, REFERENCE).round(6).to_csv(out_dir / "dm.csv", index=False)
 
     meta = {
         "commit": _git_commit(),
@@ -136,6 +142,7 @@ def run(resolution: str, config_path: Path, results_dir: Path, plots: bool = Tru
         "resolution": resolution,
         "test_start": start.isoformat(),
         "test_end": end.isoformat(),
+        "official_test_from": TEST_FROM[resolution].isoformat(),
         "config": str(config_path),
         "target": config["target"],
         "reference_model": REFERENCE,
