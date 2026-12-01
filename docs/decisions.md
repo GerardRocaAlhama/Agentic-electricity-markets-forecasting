@@ -96,3 +96,10 @@ Una línea por decisión: fecha, qué, por qué. Lo no verificado va como "pendi
   `n <= p + 1` (ventanas de 56 y 84 días) la varianza de ruido del AIC sale de la regresión
   de cada hora sobre la misma hora de D-1. Las ventanas más largas que el histórico usan lo
   que hay. Resultado test horario 2024-2026: rMAE 0,715 (D-1: 0,875).
+- 2026-12-01 · Modeling: forma intrahoraria (`intrahour.py`) aprobada por Gerard con
+  variables solo de precios. Se empareja por franja de reloj de Madrid; las franjas
+  inexistentes (día de 23 h) o sin historia a 15 min valen 0 ("sin forma"). La pendiente
+  del nivel en la primera y última hora del día es unilateral para no mirar D+1. Para
+  entrenar se usan las previsiones LEAR pasadas (fuera de muestra), no los precios reales,
+  y la del día D se acepta con `published_at_utc <= cutoff_utc(D)` (es nuestra previsión,
+  emitida al corte). Resultado: MAE de forma 3,08 (LEAR plano 4,93), rMAE 0,735.
