@@ -1,0 +1,3 @@
+model,vs,dm_stat,p_value,n_days,hac_lags
+naive_d1,naive_similar_day,-4.365958,6e-06,1065,7
+naive_d7,naive_similar_day,10.405662,1.0,1065,7
