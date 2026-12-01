@@ -60,6 +60,7 @@ COLUMNS = [
     "resolution_min",
     "price_es",
     "price_pt",
+    "source",  # "omie" o "entsoe" (relleno de huecos, ver fill_gaps_from_entsoe)
 ]
 
 
@@ -100,26 +101,38 @@ def _get(session: requests.Session, url: str, retries: int = 3) -> bytes | None:
     raise RuntimeError(f"No se pudo descargar {url} tras {retries} intentos")
 
 
-def raw_path(d: date) -> Path:
-    return RAW_DIR / f"{d:%Y}" / f"marginalpdbc_{d:%Y%m%d}.1"
+# OMIE publica .1; .2, .3 aparecen si hay revisión y la más alta es la buena.
+# Verificado: del 30/10/2025 solo existe la .3 (ver docs/decisions.md).
+VERSIONS = (3, 2, 1)
+
+
+def raw_path(d: date, version: int = 1) -> Path:
+    """El nombre del crudo conserva la versión de OMIE."""
+    return RAW_DIR / f"{d:%Y}" / f"marginalpdbc_{d:%Y%m%d}.{version}"
+
+
+def existing_raw(d: date) -> Path | None:
+    """Crudo ya descargado del día, en su versión más alta."""
+    for version in VERSIONS:
+        if raw_path(d, version).exists():
+            return raw_path(d, version)
+    return None
 
 
 def download_day(d: date, session: requests.Session, overwrite: bool = False) -> Path | None:
-    """Descarga el fichero de un día de entrega y lo guarda sin tocar."""
-    path = raw_path(d)
-    if path.exists() and not overwrite:
-        return path
-    body = None
-    for version in (1, 2):  # OMIE publica .1; .2 aparece solo si hay revisión
+    """Descarga la versión más alta publicada de un día y la guarda sin tocar."""
+    have = existing_raw(d)
+    if have is not None and not overwrite:
+        return have
+    for version in VERSIONS:
         body = _get(session, day_url(d, version))
         if body is not None:
-            break
-    if body is None:
-        log.info("OMIE aún no tiene %s", d)
-        return None
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(body)
-    return path
+            path = raw_path(d, version)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(body)
+            return path
+    log.info("OMIE aún no tiene %s", d)
+    return None
 
 
 def download_year_zip(year: int, session: requests.Session) -> int:
@@ -134,7 +147,8 @@ def download_year_zip(year: int, session: requests.Session) -> int:
             if not stem.startswith("marginalpdbc_"):
                 continue
             d = datetime.strptime(stem.split("_")[1][:8], "%Y%m%d").date()
-            path = raw_path(d)
+            suffix = stem.rsplit(".", 1)[-1]
+            path = raw_path(d, int(suffix) if suffix.isdigit() else 1)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(zf.read(name))
             n += 1
@@ -151,7 +165,7 @@ def download_range(start: date, end: date, use_zips: bool = True, overwrite: boo
             if year >= today.year:
                 continue  # el año en curso no tiene zip completo
             year_days = _days(date(year, 1, 1), date(year, 12, 31))
-            if all(raw_path(d).exists() for d in year_days):
+            if all(existing_raw(d) is not None for d in year_days):
                 years_done.add(year)
                 continue
             n = download_year_zip(year, session)
@@ -218,7 +232,8 @@ def parse_marginalpdbc(text: str) -> pd.DataFrame:
             raise ValueError(f"{d}: periodos no consecutivos {periods[:5]}...")
         for _, period, price_es, price_pt in day_rows:
             t0 = start_utc + timedelta(minutes=res * (period - 1))
-            out.append((t0, t0 + timedelta(minutes=res), d, period, res, price_es, price_pt))
+            out.append((t0, t0 + timedelta(minutes=res), d, period, res, price_es, price_pt,
+                        "omie"))
 
     df = pd.DataFrame(out, columns=COLUMNS)
     for c in ("delivery_start_utc", "delivery_end_utc"):
@@ -248,9 +263,21 @@ def to_hourly(df: pd.DataFrame) -> pd.DataFrame:
     return hourly
 
 
+def latest_versions(paths: Iterable[Path]) -> list[Path]:
+    """Un crudo por día: el de versión más alta."""
+    best: dict[str, tuple[int, Path]] = {}
+    for path in paths:
+        day, _, version = path.name.rpartition(".")
+        if not version.isdigit():
+            continue
+        if day not in best or int(version) > best[day][0]:
+            best[day] = (int(version), path)
+    return [best[k][1] for k in sorted(best)]
+
+
 def build_processed(raw_dir: Path = RAW_DIR) -> pd.DataFrame:
     """Lee todos los crudos y escribe los parquets procesados."""
-    files = sorted(raw_dir.rglob("marginalpdbc_*.1"))
+    files = latest_versions(raw_dir.rglob("marginalpdbc_*.[0-9]"))
     if not files:
         raise FileNotFoundError(f"No hay ficheros en {raw_dir}")
     frames = [read_raw(f) for f in files]
@@ -269,12 +296,68 @@ def merge_with_existing(new: pd.DataFrame) -> pd.DataFrame:
     if PROCESSED_QH.exists():
         old = pd.read_parquet(PROCESSED_QH)
         new = pd.concat([old, new], ignore_index=True)
+    if "source" not in new.columns:
+        new["source"] = "omie"
+    new["source"] = new["source"].fillna("omie")
     new = (
         new.drop_duplicates(subset=["delivery_start_utc", "resolution_min"], keep="last")
         .sort_values("delivery_start_utc")
         .reset_index(drop=True)
     )
     return new
+
+
+def rows_from_entsoe(prices: pd.DataFrame, d: date) -> pd.DataFrame:
+    """Filas con el esquema de OMIE para el día ``d`` a partir de precios de ENTSO-E.
+
+    ``prices`` es ``data/processed/entsoe_da_prices/`` (solo subasta diaria). ES y PT
+    salen de la misma subasta (MIBEL), así que ENTSO-E publica el mismo resultado que OMIE.
+    Se usa la resolución oficial del día (60 min antes del 01/10/2025, 15 min desde entonces).
+    """
+    res = 15 if d >= QH_START else 60
+    sel = prices[(prices["delivery_date"] == d) & (prices["resolution_min"] == res)]
+    wide = sel.pivot(index="delivery_start_utc", columns="zone", values="price_eur_mwh")
+    start_utc, end_utc = _local_day_bounds_utc(d)
+    expected = pd.date_range(start_utc, end_utc, freq=f"{res}min", inclusive="left")
+    if not {"ES", "PT"} <= set(wide.columns) or len(wide) != len(expected) \
+            or not (wide.index == expected).all() or wide[["ES", "PT"]].isna().any().any():
+        raise ValueError(f"{d}: ENTSO-E no tiene el día completo de ES y PT a {res} min")
+    out = pd.DataFrame({
+        "delivery_start_utc": expected,
+        "delivery_end_utc": expected + pd.Timedelta(minutes=res),
+        "delivery_date": d,
+        "period": range(1, len(expected) + 1),
+        "resolution_min": res,
+        "price_es": wide["ES"].to_numpy(),
+        "price_pt": wide["PT"].to_numpy(),
+        "source": "entsoe",
+    })
+    return out[COLUMNS]
+
+
+def missing_days(df: pd.DataFrame) -> list[date]:
+    per_day = set(df["delivery_date"])
+    days = pd.date_range(min(per_day), max(per_day), freq="D").date
+    return sorted(set(days) - per_day)
+
+
+def fill_gaps_from_entsoe(prices_path: Path) -> list[date]:
+    """Rellena con ENTSO-E los días que faltan en OMIE y reescribe los parquets."""
+    prices = pd.read_parquet(prices_path)
+    filled, frames = [], []
+    for d in missing_days(pd.read_parquet(PROCESSED_QH)):
+        try:
+            frames.append(rows_from_entsoe(prices, d))
+        except ValueError as exc:
+            log.warning("%s", exc)
+            continue
+        filled.append(d)
+    if filled:
+        # Un fichero de OMIE que llegue después sustituye al relleno (keep="last").
+        df = merge_with_existing(pd.concat(frames, ignore_index=True))
+        df.to_parquet(PROCESSED_QH, index=False)
+        to_hourly(df).to_parquet(PROCESSED_H, index=False)
+    return filled
 
 
 def check_quality(df: pd.DataFrame) -> list[str]:
@@ -317,6 +400,7 @@ def main(argv: list[str] | None = None) -> None:
 
     sub.add_parser("rebuild", help="regenera los parquets a partir de data/raw")
     sub.add_parser("check", help="comprueba la calidad del parquet procesado")
+    sub.add_parser("fill-gaps", help="rellena días ausentes con precios de ENTSO-E")
 
     a = p.parse_args(argv)
     tomorrow = date.today() + timedelta(days=1)
@@ -333,8 +417,11 @@ def main(argv: list[str] | None = None) -> None:
         build_processed()
     elif a.cmd == "rebuild":
         build_processed()
+    elif a.cmd == "fill-gaps":
+        prices = ROOT / "data" / "processed" / "entsoe_da_prices"
+        log.info("Días rellenados con ENTSO-E: %s", fill_gaps_from_entsoe(prices))
 
-    if a.cmd in ("backfill", "update", "check"):
+    if a.cmd in ("backfill", "update", "check", "fill-gaps"):
         df = pd.read_parquet(PROCESSED_QH)
         issues = check_quality(df)
         for msg in issues:

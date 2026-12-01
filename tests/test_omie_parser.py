@@ -72,3 +72,14 @@ def test_quality_flags_resolution_mismatch():
     a = parse_marginalpdbc(make_file(date(2025, 9, 30), 24))
     b = parse_marginalpdbc(make_file(date(2025, 10, 1), 96))
     assert check_quality(pd.concat([a, b])) == []
+
+
+def test_latest_versions_keeps_highest_revision(tmp_path):
+    from aem.data.omie import latest_versions
+
+    for name in ("marginalpdbc_20251029.1", "marginalpdbc_20251030.1",
+                 "marginalpdbc_20251030.3", "marginalpdbc_20251031.2"):
+        (tmp_path / name).write_text("x")
+    names = [p.name for p in latest_versions(tmp_path.iterdir())]
+    assert names == ["marginalpdbc_20251029.1", "marginalpdbc_20251030.3",
+                     "marginalpdbc_20251031.2"]

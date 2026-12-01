@@ -29,3 +29,55 @@ Una línea por decisión: fecha, qué, por qué. Lo no verificado va como "pendi
 - Pendiente · Hora real de publicación de las previsiones de ESIOS (demanda, eólica,
   solar) para D: decide si se usan las de D o las de D-1 (en Francia la eólica/solar del
   TSO sale después del cierre).
+- 2026-11-30 · Corte de la subasta = 12:00 **hora de Madrid** de D-1 (11:00 UTC en invierno,
+  10:00 UTC en verano), más estricto en verano que "12:00 CET" fijo
+  (`aem.data.availability.cutoff_utc`).
+- 2026-11-30 · Verificado: el 2025-10-30 de OMIE existe solo como `marginalpdbc_20251030.3`
+  (.1 y .2 dan 404). `download_day` prueba ahora .1, .2 y .3; el día está en el parquet
+  con datos de OMIE. Si falta un día, `omie fill-gaps` lo rellena con ENTSO-E
+  (`source = "entsoe"`).
+- 2026-11-30 · Verificado: ENTSO-E A44 para ES devuelve, además de la subasta diaria
+  (`contract_MarketAgreement.type` A01), las subastas intradiarias IDA1-3 (A07, posición
+  1-3). Solo se guarda A01. Con ese filtro los precios ES y PT de ENTSO-E coinciden con
+  OMIE en los 100.155 periodos de 2019-2026 (dif. máx. 0,00); sin él, el de ES salía de
+  una IDA desde el 01/10/2025.
+- 2026-11-30 · ENTSO-E solo da la última versión de cada previsión: `published_at_utc` es el
+  plazo del Reglamento UE 543/2013 (cota superior). Carga D+1: 10:00 Madrid de D-1
+  (Art. 6.1.b, 2 h antes del cierre). Eólica/solar D+1: 17:00 de D-1 (Art. 14.1.d) → **no
+  disponible** para D. Precios: 13:00 de D-1 (Art. 12, 1 h tras el cierre). Reales (carga,
+  generación, flujos): fin del periodo + 1 h.
+- 2026-11-30 · Verificado (probe, 30/11 15:44 UTC = 16:44 Madrid): la previsión de carga de
+  D+1 ya estaba (96 cuartos) y la eólica/solar de D+1 **aún no** (0 puntos). El probe diario
+  (07:30, 08:30, 09:30 UTC) seguirá acumulando evidencia en
+  `data/processed/entsoe_publication_probe.csv`.
+- 2026-11-30 · Verificado: ENTSO-E ES pasa de 60 a 15 min en carga, eólica/solar y generación
+  a mediados de 2022, y en flujos ES-FR en 2023 y ES-PT en 2025. El esquema guarda
+  `resolution_min` por fila.
+- 2026-11-30 · Huecos conocidos de ENTSO-E: carga y generación reales del 29/04/2025 (día
+  siguiente al apagón), precio FR del 21/11/2026 (la API no lo tiene) y 14-23 días sueltos
+  de la previsión eólica/solar. No se rellenan.
+- 2026-11-30 · Meteo: Open-Meteo Previous Runs, modelo `ecmwf_ifs025`, 12 puntos de España
+  (config). Archivo desde el 04/02/2024 (día-1) y 05/02/2024 (día-2). `published_at_utc =
+  hora válida − 24·N h + 10 h` (pendiente de confirmar el retraso real del modelo). Con
+  N=2 todo D está disponible a las 12:00 de D-1; con N=1, solo las primeras horas. ~3 % de
+  horas sin viento a 100 m ni radiación. Reanálisis e Historical Forecast API descartados
+  por fuga.
+- 2026-11-30 · Los parquets de ENTSO-E y meteo se guardan por mes
+  (`data/processed/<fuente>_<dataset>/AAAA-MM.parquet`) para que el commit diario no
+  reescriba todo el histórico. La generación real va en ancho (`<tecnología>_mw`) y sin las
+  tecnologías siempre a 0 en ES. Total ~33 MB.
+- 2026-11-30 · **Corrige** la línea de arriba sobre eólica/solar: el plazo es a las **18:00**
+  de Bruselas de D-1 (Art. 14.2.d del Reglamento UE 543/2013; el texto retenido del Reino
+  Unido dice 17:00 y por eso me confundí). Sigue sin estar disponible para D.
+- 2026-11-30 · **Corrige** los datos reales (carga, generación, flujos): "fin del periodo
+  + 1 h" es el plazo legal, no está verificado y REE revisa los reales después de validarlos
+  (la API solo da la última versión). Mientras no se verifique, se usa una cota
+  conservadora: un día real se considera publicado a la 01:00 de Madrid del día siguiente,
+  así que para predecir D solo entra hasta D-2. `probe` registra ahora también la carga real
+  de hoy (último periodo publicado) y guarda los valores vistos en
+  `data/processed/entsoe_probe_snapshots/` para medir el retraso y las revisiones.
+- 2026-11-30 · Meteo: Open-Meteo da `shortwave_radiation` como media de la hora anterior a la
+  marca. Se guarda alineada con la hora de entrega (la fila `t` lleva la marca `t+1 h`) y
+  `published_at_utc` suma 1 h más por eso.
+- 2026-11-30 · OMIE: se prueba de la versión más alta a la más baja (.3, .2, .1), y el crudo
+  guarda la versión en el nombre. Si hay varias, se usa la más alta.

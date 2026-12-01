@@ -52,5 +52,10 @@ jobs:
             echo "Sin cambios"
           else
             git commit -m "data: OMIE $(date -u +%Y-%m-%d)"
-            git push
+            # otros workflows de ingesta también suben a main: rebase y reintento
+            for i in 1 2 3 4; do
+              git pull --rebase && git push && exit 0
+              sleep $((i * 10))
+            done
+            exit 1
           fi
