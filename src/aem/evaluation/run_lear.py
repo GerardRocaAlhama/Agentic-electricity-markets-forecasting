@@ -2,7 +2,7 @@
 
 Uso::
 
-    python -m aem.evaluation.run_lear               # ~20-30 min con 4 procesos
+    python -m aem.evaluation.run_lear               # ~15-20 min con 4 procesos
     python -m aem.evaluation.run_lear --jobs 2 --start 2026-11-01
 
 Periodos (diseño aprobado el 01/12/2026, ver ``docs/decisions.md``):
@@ -15,7 +15,8 @@ Periodos (diseño aprobado el 01/12/2026, ver ``docs/decisions.md``):
 
 El rango de días se reparte en bloques que corren en paralelo; cada bloque llama a
 ``run_backtest`` con el histórico completo, así que el corte por día es el mismo que en
-serie.
+serie. Cada bloque limita BLAS a un hilo (``threadpoolctl``, que ya instala scikit-learn):
+sin eso, 4 procesos con BLAS multihilo tardan más de una hora.
 """
 
 from __future__ import annotations
@@ -43,9 +44,13 @@ TEST_FROM = date(2024, 1, 1)
 
 
 def _chunk(args: tuple) -> pd.DataFrame:
+    """Un bloque de días. BLAS a un hilo: con varios procesos, BLAS multihilo satura la CPU."""
+    from threadpoolctl import threadpool_limits
+
     prices, start, end, target = args
-    return run_backtest(prices, [LEAR(price_col=target), *default_naive_models(target)],
-                        start, end, price_col=target)
+    with threadpool_limits(limits=1):
+        return run_backtest(prices, [LEAR(price_col=target), *default_naive_models(target)],
+                            start, end, price_col=target)
 
 
 def _blocks(start: date, end: date, size_days: int) -> list[tuple[date, date]]:
