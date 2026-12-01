@@ -81,3 +81,12 @@ Una línea por decisión: fecha, qué, por qué. Lo no verificado va como "pendi
   `published_at_utc` suma 1 h más por eso.
 - 2026-11-30 · OMIE: se prueba de la versión más alta a la más baja (.3, .2, .1), y el crudo
   guarda la versión en el nombre. Si hay varias, se usa la más alta.
+- 2026-12-01 · Modeling: backtest walk-forward con corte a las 12:00 de Madrid de D-1
+  (`available_as_of`). Los precios OMIE de D se consideran publicados a las **13:00 de
+  Madrid de D-1** (cota conservadora; OMIE publica hacia las 12:45-13:00, sin verificar al
+  minuto): para predecir D el último día de precios es D-1. Periodos aprobados por Gerard:
+  test 15 min 2025-12-01 a 2026-11-30; test horario desde 2024-01-01, 2023 para validar
+  (LEAR) y 2022 como estrés. rMAE frente a `naive_similar_day`.
+- 2026-12-01 · Modeling: los ingenuos emparejan por hora de reloj de Madrid. Hueco del día
+  de 23 h → último periodo anterior; hora repetida de 25 h en la referencia → primera
+  aparición. Resultado: en ES, D-1 bate al día similar (rMAE 0,87 a 15 min y en horario).

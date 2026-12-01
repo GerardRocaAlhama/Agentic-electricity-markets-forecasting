@@ -1,0 +1,4 @@
+period,model,mae,rmse,smape,n,rmae
+all,naive_d1,20.3484,31.487,61.6511,25560,0.875
+all,naive_d7,29.7724,42.7629,75.8995,25560,1.2803
+all,naive_similar_day,23.255,35.5089,65.4657,25560,1.0

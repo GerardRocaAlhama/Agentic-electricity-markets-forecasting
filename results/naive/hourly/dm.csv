@@ -1,0 +1,3 @@
+model,vs,dm_stat,p_value,n_days
+naive_d1,naive_similar_day,-5.861495,0.0,1065
+naive_d7,naive_similar_day,11.442896,1.0,1065
