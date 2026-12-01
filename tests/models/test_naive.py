@@ -106,3 +106,16 @@ def test_models_pick_the_right_lag():
     assert sd.predict(hist, day_slots(monday)).iloc[0] == 1 * 1000
     assert sd.predict(hist, day_slots(tuesday)).iloc[0] == 8 * 1000
     assert NaiveLag(7).predict(hist, day_slots(tuesday)).iloc[0] == 2 * 1000
+
+
+def test_incomplete_reference_day_raises():
+    d = date(2025, 12, 10)
+    hist = prices_for([d - timedelta(days=1)]).drop(index=[40, 41])  # faltan 2 cuartos
+    with pytest.raises(InsufficientHistoryError):
+        lagged_same_clock_time(hist, day_slots(d), 1)
+
+
+def test_23h_reference_day_is_complete():
+    hist = prices_for([date(2026, 3, 29)])  # 92 cuartos: no es un día incompleto
+    fc = lagged_same_clock_time(hist, day_slots(date(2026, 3, 30)), 1)
+    assert fc.notna().all()

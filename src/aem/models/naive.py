@@ -50,6 +50,25 @@ def _local_dates(ts: pd.DatetimeIndex) -> pd.Index:
     return pd.Index(ts.tz_convert(MADRID).date)
 
 
+def _check_complete_day(starts: pd.DatetimeIndex, day: date) -> None:
+    """Falla si el día de referencia tiene menos periodos de los que le tocan.
+
+    El número esperado sale de la duración real del día local (23/24/25 h) y de la
+    resolución del propio día, así que el hueco del cambio de hora no cuenta como falta.
+    Evita que ``ffill``/``bfill`` tapen en silencio un fichero parcial.
+    """
+    if len(starts) < 2:
+        raise InsufficientHistoryError(f"Día de referencia {day} con {len(starts)} periodos")
+    step = starts.sort_values().to_series().diff().min()
+    begin = pd.Timestamp(day, tz=MADRID)
+    end = pd.Timestamp(day + timedelta(days=1), tz=MADRID)
+    expected = int((end - begin) / step)
+    if starts.nunique() < expected:
+        raise InsufficientHistoryError(
+            f"Día de referencia {day} incompleto: {starts.nunique()} de {expected} periodos"
+        )
+
+
 def lagged_same_clock_time(
     history: pd.DataFrame,
     target_utc: pd.DatetimeIndex,
@@ -78,6 +97,7 @@ def lagged_same_clock_time(
         raise InsufficientHistoryError(f"No hay precios del día de referencia {ref_day}")
 
     ref_starts = pd.DatetimeIndex(ref["delivery_start_utc"])
+    _check_complete_day(ref_starts, ref_day)
     by_minute = (
         pd.Series(ref[price_col].to_numpy(), index=_minutes_of_day(ref_starts))
         .sort_index(kind="stable")
@@ -87,7 +107,8 @@ def lagged_same_clock_time(
 
     wanted = _minutes_of_day(target_utc)
     # ffill: hueco del día de 23 h y cuartos con referencia horaria toman el periodo
-    # anterior; bfill solo cubre el caso límite de un primer periodo sin anterior.
+    # anterior; bfill solo cubre el caso límite de un primer periodo sin anterior. Un día
+    # de referencia incompleto ya se ha rechazado en ``_check_complete_day``.
     # ``wanted`` tiene minutos repetidos si D es de 25 h: se rellena sobre los únicos.
     filled = by_minute.reindex(by_minute.index.union(wanted.unique())).ffill().bfill()
     values = filled.loc[wanted].to_numpy()

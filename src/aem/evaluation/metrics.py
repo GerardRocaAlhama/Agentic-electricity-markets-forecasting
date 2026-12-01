@@ -7,7 +7,9 @@ Convenciones
   inestable con precios cerca de 0 (frecuentes en España a mediodía): solo complemento.
 - rMAE = MAE del modelo / MAE del ingenuo de día similar **en los mismos periodos**.
 - Diebold-Mariano sobre la pérdida media **diaria** (los errores de un mismo día están
-  correlacionados), con varianza HAC de Newey-West y retardo ``h - 1`` (h = 1 por defecto).
+  correlacionados), con varianza HAC de Newey-West (pesos de Bartlett) y ``hac_lags``
+  retardos, porque las diferencias de pérdida entre días también están autocorrelacionadas
+  (precios persistentes). ``dm_table`` usa 7 por defecto.
 """
 
 from __future__ import annotations
@@ -38,11 +40,14 @@ def _normal_sf(z: float) -> float:
     return 0.5 * math.erfc(z / math.sqrt(2))
 
 
-def diebold_mariano(loss_a: pd.Series, loss_b: pd.Series, h: int = 1) -> tuple[float, float]:
+def diebold_mariano(
+    loss_a: pd.Series, loss_b: pd.Series, hac_lags: int = 0
+) -> tuple[float, float]:
     """Test DM de una cola: H1 = el modelo A tiene **menor** pérdida que B.
 
     ``loss_a`` y ``loss_b`` son pérdidas diarias alineadas por índice (p. ej. MAE de cada
-    día). Devuelve ``(estadístico, p-valor)``; un estadístico negativo favorece a A.
+    día). ``hac_lags`` retardos de Newey-West (0 = varianza simple). Devuelve
+    ``(estadístico, p-valor)``; un estadístico negativo favorece a A.
     """
     d = (loss_a - loss_b).dropna().to_numpy(dtype=float)
     n = len(d)
@@ -51,8 +56,8 @@ def diebold_mariano(loss_a: pd.Series, loss_b: pd.Series, h: int = 1) -> tuple[f
     mean = d.mean()
     dc = d - mean
     var = float(dc @ dc) / n
-    for k in range(1, h):
-        w = 1 - k / h
+    for k in range(1, min(hac_lags, n - 1) + 1):
+        w = 1 - k / (hac_lags + 1)
         var += 2 * w * float(dc[k:] @ dc[:-k]) / n
     if var <= 0:
         return float("nan"), float("nan")
@@ -120,20 +125,28 @@ def summarize(
 
 
 def daily_losses(forecasts: pd.DataFrame) -> pd.DataFrame:
-    """MAE de cada día de entrega por modelo (filas: día, columnas: modelo)."""
-    err = forecasts.assign(abs_err=(forecasts["forecast"] - forecasts["actual"]).abs())
+    """MAE de cada día de entrega por modelo (filas: día, columnas: modelo).
+
+    Como ``summarize``, solo usa los periodos donde todos los modelos tienen previsión,
+    para que cada día se compare sobre los mismos periodos.
+    """
+    n_models = forecasts["model"].nunique()
+    ok = forecasts.dropna(subset=["forecast"])
+    complete = ok.groupby("delivery_start_utc")["model"].transform("nunique") == n_models
+    ok = ok[complete]
+    err = ok.assign(abs_err=(ok["forecast"] - ok["actual"]).abs())
     return err.pivot_table(index="delivery_date", columns="model", values="abs_err",
                            aggfunc="mean")
 
 
-def dm_table(forecasts: pd.DataFrame, reference_model: str) -> pd.DataFrame:
+def dm_table(forecasts: pd.DataFrame, reference_model: str, hac_lags: int = 7) -> pd.DataFrame:
     """DM de cada modelo frente a la referencia (H1: el modelo es mejor que la referencia)."""
     losses = daily_losses(forecasts).dropna()
     rows = []
     for model in losses.columns:
         if model == reference_model:
             continue
-        stat, p = diebold_mariano(losses[model], losses[reference_model])
+        stat, p = diebold_mariano(losses[model], losses[reference_model], hac_lags)
         rows.append({"model": model, "vs": reference_model, "dm_stat": stat, "p_value": p,
-                     "n_days": len(losses)})
+                     "n_days": len(losses), "hac_lags": hac_lags})
     return pd.DataFrame(rows)

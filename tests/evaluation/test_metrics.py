@@ -40,3 +40,26 @@ def test_summarize_rmae_and_common_periods():
     assert out.loc["m", "rmae"] == pytest.approx(0.5)
     assert (out["n"] == 7).all()  # ambos se evalúan sobre los mismos 7 periodos
     assert out.loc["m", "shape_mae"] == pytest.approx(0.0)
+
+
+def test_dm_hac_shrinks_statistic_with_autocorrelated_differences():
+    rng = np.random.default_rng(1)
+    shock = rng.normal(0, 1, 400)
+    d = np.convolve(shock, np.ones(5), mode="same") - 0.4  # diferencias persistentes
+    a, b = pd.Series(d), pd.Series(np.zeros(400))
+    plain, _ = diebold_mariano(a, b, hac_lags=0)
+    hac, _ = diebold_mariano(a, b, hac_lags=7)
+    assert plain < 0 and hac < 0 and abs(hac) < abs(plain)
+
+
+def test_daily_losses_use_common_periods():
+    from aem.evaluation.metrics import daily_losses
+
+    ts = pd.date_range("2025-12-01 23:00", periods=4, freq="15min", tz="UTC")
+    fc = pd.DataFrame({
+        "delivery_start_utc": list(ts) * 2, "delivery_date": date(2025, 12, 2),
+        "model": ["a"] * 4 + ["b"] * 4, "actual": 0.0,
+        "forecast": [1, 1, 1, 100, 2, 2, 2, np.nan],
+    })
+    out = daily_losses(fc)
+    assert out.loc[date(2025, 12, 2), "a"] == pytest.approx(1.0)  # sin el periodo con NaN
