@@ -22,6 +22,13 @@ Una línea por decisión: fecha, qué, por qué. Lo no verificado va como "pendi
   nueva por PR), cada uno dueño de sus carpetas. Detalle en `docs/agents.md`.
 - 2026-11-30 · Toda previsión se guarda con `published_at_utc` para poder filtrar lo
   disponible a las 12:00 CET de D-1.
+- 2026-11-30 · Research: orden de modelos ingenuo → backtest → LEAR horario (asinh, ensemble
+  de ventanas) → forma intrahoraria (Lasso sobre la desviación del cuarto) → exógenas →
+  intervalos conformal/QRA → LightGBM + mediana → DNN. Métrica principal rMAE frente al
+  ingenuo, DM sobre pérdida media diaria. Detalle en `docs/research/literature-review.md`.
+- Pendiente · Hora real de publicación de las previsiones de ESIOS (demanda, eólica,
+  solar) para D: decide si se usan las de D o las de D-1 (en Francia la eólica/solar del
+  TSO sale después del cierre).
 - 2026-11-30 · Corte de la subasta = 12:00 **hora de Madrid** de D-1 (11:00 UTC en invierno,
   10:00 UTC en verano), más estricto en verano que "12:00 CET" fijo
   (`aem.data.availability.cutoff_utc`).
