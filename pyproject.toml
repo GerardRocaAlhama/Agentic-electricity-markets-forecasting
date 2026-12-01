@@ -18,6 +18,7 @@ dependencies = [
 dev = ["pytest>=8", "ruff>=0.5"]
 models = ["scikit-learn>=1.4", "epftoolbox @ git+https://github.com/jeslago/epftoolbox.git"]
 entsoe = ["entsoe-py>=0.6"]
+viz = ["matplotlib>=3.8"]
 
 [project.scripts]
 aem-omie = "aem.data.omie:main"
