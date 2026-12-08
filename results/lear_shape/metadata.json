@@ -1,0 +1,16 @@
+{
+  "commit": "e9acc78036720201507b3ad1cf061fbbfbe50095",
+  "generated_at_utc": "2026-12-01T14:30:13+00:00",
+  "config": "configs/es.yaml",
+  "target": "price_es",
+  "resolution": "qh",
+  "test_start": "2025-12-01",
+  "test_end": "2026-11-30",
+  "level": "results/lear_prices/hourly/forecasts.parquet (modelo lear_prices)",
+  "shape_inputs": "dev_d1, dev_d7, dev_mean7, dev_mean28, pendiente del nivel horario",
+  "shape_model": "LassoLarsIC (AIC) por cuarto de la hora, reentreno diario, todos los días a 15 min anteriores a D",
+  "reference_model": "naive_similar_day",
+  "cutoff": "12:00 Europe/Madrid de D-1 (aem.data.availability.cutoff_utc)",
+  "n_forecast_rows": 210240,
+  "n_missing_forecasts": 0
+}

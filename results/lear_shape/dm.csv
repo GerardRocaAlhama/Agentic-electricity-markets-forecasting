@@ -1,0 +1,4 @@
+model,vs,dm_stat,p_value,n_days,hac_lags
+lear_shape,lear_flat,-9.84762,0.0,365,7
+lear_shape,lear_profile28,-5.212101,0.0,365,7
+lear_shape,naive_d1,-3.984997,3.4e-05,365,7
