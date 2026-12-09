@@ -107,3 +107,10 @@ Una línea por decisión: fecha, qué, por qué. Lo no verificado va como "pendi
   at 08:17 and 08:47 (GitHub delays `:00` crons the most). If a model cannot forecast, the
   job runs the OMIE update itself and retries. The clock is checked again before each file
   is written, and `ci.yml` fails any PR or push that modifies a stored forecast.
+- 2026-12-09 · **Corrects** the two lines above on timing: GitHub started this repo's
+  scheduled runs 8-13 h late, so the live forecast now runs **hourly at minute 47** (and
+  after every data-pipeline run) and forecasts every delivery day whose gate is still open
+  (tomorrow and the day after), with only the models not stored yet. A model whose inputs
+  for D are not published yet must raise `InsufficientHistoryError` and is retried next
+  hour; a missing model fails the run only within 3 h of the gate. The job no longer runs
+  the OMIE update itself (the hourly data pipeline does).

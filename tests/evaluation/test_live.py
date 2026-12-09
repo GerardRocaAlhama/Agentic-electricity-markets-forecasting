@@ -14,6 +14,7 @@ from aem.evaluation.live import (
     load_live_forecasts,
     make_forecasts,
     next_delivery_day,
+    open_target_days,
     run_forecast,
     write_once,
 )
@@ -67,6 +68,16 @@ def test_next_delivery_day_uses_madrid_date():
     # 23:30 UTC on 9 Dec is already 10 Dec in Madrid: tomorrow is 11 Dec.
     assert next_delivery_day(pd.Timestamp("2026-12-09 23:30", tz="UTC")) == date(2026, 12, 11)
     assert next_delivery_day(pd.Timestamp("2026-12-09 09:00", tz="UTC")) == date(2026, 12, 10)
+
+
+def test_open_target_days():
+    # 09:00 UTC = 10:00 Madrid: tomorrow's gate (12:00 today) is still open.
+    assert open_target_days(pd.Timestamp("2026-12-09 09:00", tz="UTC")) == [
+        date(2026, 12, 10), date(2026, 12, 11)]
+    # 11:00 UTC = 12:00 Madrid: tomorrow's gate just closed.
+    assert open_target_days(pd.Timestamp("2026-12-09 11:00", tz="UTC")) == [date(2026, 12, 11)]
+    # Summer: the gate is at 10:00 UTC.
+    assert open_target_days(pd.Timestamp("2026-07-01 10:30", tz="UTC")) == [date(2026, 7, 3)]
 
 
 def test_model_sees_nothing_after_gate_closure():

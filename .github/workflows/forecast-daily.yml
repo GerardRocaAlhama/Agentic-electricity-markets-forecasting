@@ -1,28 +1,31 @@
 name: Daily forecast and scoreboard
 
-# Live forecast of the OMIE Spain day-ahead price for tomorrow (Madrid), made BEFORE the
-# auction gate closure (12:00 Madrid on D-1 = 11:00 UTC in winter, 10:00 UTC in summer).
-# - 07:17 UTC: forecast tomorrow with every model in src/aem/models/registry.py.
-#   Uses the prices of today, which OMIE published yesterday ~13:00 and the OMIE ingest
-#   stored yesterday afternoon. If a model cannot forecast (today's prices missing), the
-#   job runs the OMIE update itself and tries again.
-# - 08:17 and 08:47 UTC: retries (off the busy :00 minute, which GitHub delays most).
-#   Only models without a stored forecast run; anything after the gate closure is refused
-#   by the code, so a delayed run can never store a late forecast.
-# - After every OMIE ingest: rescore, because the prices of tomorrow just came out.
+# Live forecast of the OMIE Spain day-ahead price, made BEFORE the auction gate closure
+# (12:00 Madrid on D-1 = 11:00 UTC in winter, 10:00 UTC in summer).
+#
+# Why hourly: GitHub has started this repo's scheduled runs 8 to 13 hours late, so a fixed
+# morning slot can miss the gate. Every run forecasts every delivery day whose gate is
+# still open (tomorrow, and the day after once today's prices are out), with only the
+# models that have not stored that day yet. That uses the whole ~23 h window between the
+# publication of the prices a model needs and the gate; most runs store nothing and take
+# about a minute. Minute 47 stays clear of the data pipeline (minute 17) and of the busy
+# :00 mark. Anything after the gate is refused by the code, so a delayed run can never
+# store a late forecast.
+#
+# Each run also rescores the stored forecasts, and so does every data-pipeline run (new
+# prices). A model still missing less than 3 h before the gate fails the run.
 # Stored forecasts are write-once: the job fails if a commit would change one.
 on:
   schedule:
-    - cron: "17 7 * * *"
-    - cron: "17 8 * * *"
-    - cron: "47 8 * * *"
+    - cron: "47 * * * *"
   workflow_run:
-    workflows: ["OMIE daily ingest"]
+    # "OMIE daily ingest" until the hourly data pipeline replaces it.
+    workflows: ["Data pipeline", "OMIE daily ingest"]
     types: [completed]
   workflow_dispatch:
     inputs:
       mode:
-        description: "forecast (tomorrow + score) or score only"
+        description: "forecast (open days + score) or score only"
         type: choice
         options: [forecast, score]
         default: forecast
@@ -48,20 +51,11 @@ jobs:
           cache: pip
       - run: pip install -e ".[lear,viz]"
 
-      - name: Forecast tomorrow
+      # Also after a data-pipeline run: new inputs may let a waiting model forecast.
+      - name: Forecast every day whose gate is still open
         id: forecast
-        if: github.event_name == 'schedule' || inputs.mode == 'forecast'
-        # Exit code 1 = some model could not forecast (e.g. today's prices missing).
-        # The models that could are already stored.
+        if: inputs.mode != 'score'
         run: python -m aem.evaluation.live forecast
-        continue-on-error: true
-
-      - name: Refresh OMIE prices and retry the missing models
-        id: retry
-        if: steps.forecast.outcome == 'failure'
-        run: |
-          python -m aem.data.omie update --days 7
-          python -m aem.evaluation.live forecast
         continue-on-error: true
 
       - name: Score stored forecasts and write the scoreboard
@@ -76,16 +70,16 @@ jobs:
             exit 1
           fi
 
-      - name: Commit forecasts, scoreboard and any refreshed prices
+      - name: Commit forecasts and scoreboard
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add results/live/ data/processed/
+          git add results/live/
           if git diff --cached --quiet; then
             echo "No changes"
           else
             git commit -m "forecast: live $(date -u +%Y-%m-%dT%H:%M)"
-            # the ingest workflows also push to main: rebase and retry
+            # the data pipeline also pushes to main: rebase and retry
             for i in 1 2 3 4; do
               git pull --rebase && git push && break
               if [ "$i" = 4 ]; then exit 1; fi
@@ -93,8 +87,8 @@ jobs:
             done
           fi
 
-      - name: Flag a forecast that failed
-        if: steps.forecast.outcome == 'failure' && steps.retry.outcome != 'success'
+      - name: Flag a forecast missing close to the gate
+        if: steps.forecast.outcome == 'failure'
         run: |
-          echo "::error::At least one model could not forecast tomorrow. See the Forecast step."
+          echo "::error::A model has no forecast for a day whose gate closes in < 3 h. See the Forecast step."
           exit 1

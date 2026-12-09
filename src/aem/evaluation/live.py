@@ -83,6 +83,19 @@ def next_delivery_day(now_utc: datetime) -> date:
     return (pd.Timestamp(now_utc).tz_convert(MADRID) + pd.Timedelta(days=1)).date()
 
 
+def open_target_days(now_utc: datetime) -> list[date]:
+    """Delivery days whose gate is still open at ``now_utc``: tomorrow and the day after.
+
+    Tomorrow's gate closes at 12:00 Madrid today; the day after's at 12:00 tomorrow. Running
+    every hour and forecasting every open day uses the whole ~23 h window between the
+    publication of the last needed prices and the gate, so a run delayed by hours still
+    lands before the gate.
+    """
+    today = pd.Timestamp(now_utc).tz_convert(MADRID).date()
+    days = [today + timedelta(days=1), today + timedelta(days=2)]
+    return [d for d in days if pd.Timestamp(now_utc) < cutoff_utc(d)]
+
+
 def forecast_path(root: Path, day: date, model: str) -> Path:
     return root / "forecasts" / f"{day:%Y-%m}" / day.isoformat() / f"{model}.parquet"
 
@@ -213,25 +226,43 @@ def _git_commit() -> str:
     return f"{sha}-dirty" if status.strip() else sha
 
 
+#: A missing model forecast is only an error once the gate is this close.
+URGENT_BEFORE_GATE = pd.Timedelta(hours=3)
+
+
 def _cmd_forecast(args: argparse.Namespace, config: dict) -> int:
+    """Forecast every open day (or ``--day``). Exit 1 only for an urgent missing forecast.
+
+    A model that cannot forecast yet (its inputs for D are not published) is retried by
+    the next hourly run; that is only an error when the gate is less than
+    ``URGENT_BEFORE_GATE`` away.
+    """
     from aem.models.registry import live_models
 
     now = pd.Timestamp(datetime.now(UTC))
-    day = args.day or next_delivery_day(now)
+    days = [args.day] if args.day else open_target_days(now)
     target = config["target"]
     run_id = os.environ.get("GITHUB_RUN_ID", "local")
-    try:
-        run = run_forecast(load_prices(config), live_models(target), day, now, args.root,
-                           _git_commit(), run_id)
-    except LateForecastError as exc:
-        print(f"ERROR: {exc}", file=sys.stderr)
-        return 2
-    print(f"Target day {day} (gate closure {cutoff_utc(day)}), issued {now}")
-    print(f"  written: {run.written or '-'}")
-    print(f"  already stored: {run.skipped_existing or '-'}")
-    for name, reason in run.failed.items():
-        print(f"  FAILED {name}: {reason}", file=sys.stderr)
-    return 1 if run.failed else 0
+    prices = load_prices(config)
+    status = 0
+    for day in days:
+        cut = cutoff_utc(day)
+        try:
+            run = run_forecast(prices, live_models(target), day, now, args.root,
+                               _git_commit(), run_id)
+        except LateForecastError as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
+        print(f"Target day {day} (gate closure {cut}), issued {now}")
+        print(f"  written: {run.written or '-'}")
+        print(f"  already stored: {run.skipped_existing or '-'}")
+        urgent = cut - now < URGENT_BEFORE_GATE
+        for name, reason in run.failed.items():
+            label = "FAILED" if urgent else "not yet (retried next run)"
+            print(f"  {label} {name}: {reason}", file=sys.stderr)
+        if run.failed and urgent:
+            status = 1
+    return status
 
 
 def _cmd_score(args: argparse.Namespace, config: dict) -> int:

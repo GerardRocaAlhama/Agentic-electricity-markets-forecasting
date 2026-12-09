@@ -13,8 +13,8 @@
   own write-once parquet.
 - `src/aem/evaluation/scoreboard.py`: scoreboard CSV (7 days, 30 days, all), daily scores,
   latest forecast table, two PNGs and `results/live/SUMMARY.md`.
-- `.github/workflows/forecast-daily.yml`: 07:17 UTC forecast, retries at 08:17 and 08:47 UTC (with an OMIE refresh if prices are missing), rescoring
-  after every "OMIE daily ingest" run, refusal to commit changes to stored forecasts.
+- `.github/workflows/forecast-daily.yml`: hourly run (minute 47) that forecasts every day whose gate is still open (GitHub has delayed scheduled runs by 8-13 h), rescoring
+  after every "Data pipeline" / "OMIE daily ingest" run, refusal to commit changes to stored forecasts.
 - First real forecast (delivery 2026-12-10) made by hand at 09:52 UTC on 2026-12-09 and
   pushed to the branch before the 11:00 UTC gate closure.
 
@@ -32,10 +32,10 @@
 
 ## What is left / risks
 
-- GitHub cron can be delayed; the retries cover it and the code refuses late
-  forecasts, so a long delay means a missing day, never a leaked one.
-- If yesterday's OMIE ingest failed, `naive_d1` and LEAR cannot forecast; the run is
-  flagged red and the naive D-7 still runs.
+- GitHub cron can be delayed by hours; hourly runs over a ~23 h window cover it and the
+  code refuses late forecasts, so a long outage means a missing day, never a leaked one.
+- If today's OMIE prices are missing, `naive_d1` and LEAR wait; the run turns red only
+  within 3 h of the gate. The naive D-7 still runs.
 - Models with exogenous inputs (ENTSO-E, meteo) will need `history` to carry those
   columns; the live runner currently passes OMIE prices only.
 

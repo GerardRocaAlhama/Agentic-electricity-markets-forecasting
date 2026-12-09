@@ -9,6 +9,11 @@ Every model here follows the common interface in ``aem.models.base.Model``:
   delivery start times (UTC) of one Madrid delivery day. ``predict`` returns a Series
   indexed by ``target_utc`` in EUR/MWh, or raises ``InsufficientHistoryError``.
 
+The live job runs every hour and retries a model until it has forecast the day, so a model
+whose inputs for D are not published yet (e.g. the load forecast for D) must raise
+``InsufficientHistoryError``, never fall back to a degraded forecast: the first stored
+forecast is final.
+
 To add a model to the live run, append a factory to ``LIVE_MODELS``. The daily job picks it
 up the next morning; past days are never back-filled, so the live scoreboard only ever
 contains forecasts that were really made in advance.

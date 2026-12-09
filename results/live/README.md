@@ -1,7 +1,7 @@
 # Live forecasts (out-of-sample track record)
 
-Real forecasts of the OMIE Spain day-ahead price, made every morning **before the auction
-gate closure** (12:00 Madrid on D-1) by `.github/workflows/forecast-daily.yml`, and scored
+Real forecasts of the OMIE Spain day-ahead price, made **before the auction gate closure**
+(12:00 Madrid on D-1) by `.github/workflows/forecast-daily.yml`, and scored
 once OMIE publishes the clearing prices. Unlike `results/naive/` and `results/lear_prices/`
 (historical backtests), nothing here is simulated or recomputed after the fact.
 
@@ -25,11 +25,16 @@ by hand).
 
 ## Rules
 
+- The job runs every hour (GitHub can delay scheduled runs by many hours) and forecasts
+  every delivery day whose gate is still open, with the models that have not stored it
+  yet. A model whose inputs are not published yet waits for the next run; the first
+  forecast stored is final.
+
 - A forecast is only stored if `issued_at_utc < cutoff_utc`; the scoreboard ignores any
   row that breaks this.
 - Files are created in exclusive mode and the workflow refuses to commit a change to an
   existing one. Their git history shows when each was pushed.
-- A model added to `src/aem/models/registry.py` starts forecasting the next morning; past
+- A model added to `src/aem/models/registry.py` starts forecasting at the next hourly run; past
   days are never back-filled.
 - Each model is compared with the reference on the periods both forecast, so adding a
   model does not change the scores of the others.
