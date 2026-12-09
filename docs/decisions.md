@@ -96,3 +96,18 @@ Una línea por decisión: fecha, qué, por qué. Lo no verificado va como "pendi
   `n <= p + 1` (ventanas de 56 y 84 días) la varianza de ruido del AIC sale de la regresión
   de cada hora sobre la misma hora de D-1. Las ventanas más largas que el histórico usan lo
   que hay. Resultado test horario 2024-2026: rMAE 0,715 (D-1: 0,875).
+- 2026-12-09 · Modeling: audit of the merged LEAR and backtest (and of open PR #9, intra-hour
+  shape). No leakage found: every model gets the history filtered by `available_as_of`,
+  `check_no_leakage` runs every day, models also drop D and later themselves, and a shock
+  test on real data (prices of D and later × −30, 2026-11-20) leaves `lear_load`, `lgbm`
+  and `mlp` forecasts unchanged. Window lengths, lags and network/boosting settings are
+  fixed a priori from the literature; nothing is tuned on 2023 or on the test yet.
+- 2026-12-09 · Modeling: the ENTSO-E load forecast for D (published 10:00 Madrid on D-1) is
+  the first exogenous input (`lear_load`, `lgbm`, `mlp`). A delivery day only enters if
+  **all** its rows were published before the cutoff of the target day
+  (`aem.features.exog.AsOfDailyMatrix`). If the load forecast for D is missing the models
+  raise `InsufficientHistoryError` (no silent fallback); the live job retries hourly.
+- 2026-12-09 · Modeling: `lgbm` and `mlp` use a 728-day window and are retrained every 7
+  days (inputs rebuilt daily); LEAR variants stay on daily recalibration. `lgbm` predicts
+  quantiles 0.1/0.5/0.9 and its point forecast is the median. The `ensemble` is the median
+  of `lear_load`, `lgbm` and `mlp`, chosen a priori.
