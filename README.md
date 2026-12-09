@@ -6,7 +6,7 @@ GitHub Actions, and an agent that writes a daily market report.
 
 > **Status (December 2026).** Data ingestion runs every day (OMIE, ENTSO-E, Open-Meteo).
 > Three naive baselines and an hourly LEAR model are backtested; the intra-hour shape
-> model is in review. Next: live daily forecasts with a public scoreboard, then LEAR with
+> model, LightGBM, an MLP and a median ensemble are in review. Next: live daily forecasts with a public scoreboard, then LEAR with
 > demand, renewables and weather forecasts.
 
 ## The question
@@ -27,12 +27,22 @@ is better; below 1 beats the naive). Errors in EUR/MWh.
 | Naive D-7 | 29.77 | 1.280 | 33.20 | 1.266 |
 | Naive D-1 | 20.35 | 0.875 | 22.93 | 0.874 |
 | **LEAR, prices only** | **16.62** | **0.715** | 20.05 | 0.765 |
-| LEAR + intra-hour shape *(in review)* | — | — | **19.27** | **0.735** |
+| LEAR + intra-hour shape *(in review)* | — | — | 19.27 | 0.735 |
+| LEAR + load forecast *(in review)* | 16.27 | 0.700 | 19.00¹ | 0.724¹ |
+| LightGBM, quantile loss *(in review)* | 16.23 | 0.698 | 19.34¹ | 0.737¹ |
+| MLP, 4 seeds *(in review)* | 17.75 | 0.763 | — | — |
+| **Median ensemble** (LEAR+load, LightGBM, MLP) *(in review)* | **15.75** | **0.677** | **18.46**¹ | **0.704**¹ |
 
-LEAR beats both the similar-day naive and the stronger D-1 naive with Diebold-Mariano
-p < 0.001, and does so in every year from 2022 (energy-crisis stress test) to 2026.
-Full tables and charts: [`results/naive/`](results/naive/README.md) and
-[`results/lear_prices/`](results/lear_prices/README.md).
+¹ With the 28-day mean intra-hour profile added on top of the hourly forecast.
+
+Every model beats both the similar-day naive and the stronger D-1 naive with
+Diebold-Mariano p < 0.001. The median ensemble is the best so far: about 32 % below the
+similar-day naive and 23 % below D-1 on the hourly test, and best in every year from 2022
+(energy-crisis stress test) to 2026. Full tables and charts:
+[`results/naive/`](results/naive/README.md),
+[`results/lear_prices/`](results/lear_prices/README.md) and the side-by-side
+[`results/comparison/`](results/comparison/README.md) (rows marked *in review* come from
+an open PR and land with it).
 
 ![LEAR vs actual, last week of the 15-min test](results/lear_prices/qh/forecast_vs_actual_last_week.png)
 
@@ -131,12 +141,30 @@ Splits each hourly LEAR forecast into 4 quarters.
   now better than D-1's 3.73); total MAE 20.05 → **19.27**, rMAE 0.735. A plain 28-day
   mean profile does most of the work (3.29); the Lasso adds ~6 % on the ramps.
 
+### 4. More models and a median ensemble (in review)
+
+Same walk-forward protocol and test periods; nothing tuned on the test. Full description
+and per-year tables in [`results/comparison/`](results/comparison/README.md).
+
+- **`lear_load`:** the LEAR above plus the ENTSO-E day-ahead load forecast for D and D-1
+  (24 h each). The load forecast for D is published at 10:00 Madrid on D-1, before the
+  gate closure. Hourly rMAE 0.700.
+- **`lgbm`:** one global LightGBM model with the hour as a feature, trained with quantile
+  loss (10 %, 50 %, 90 %; the median is the point forecast). Inputs: same-hour price lags,
+  the D-1 profile and its statistics, the load forecast and calendar. 728-day window,
+  retrained weekly. Hourly rMAE 0.698.
+- **`mlp`:** a feed-forward network (256-128 neurons, 24 outputs), averaged over 4 seeds,
+  with the same inputs as `lear_load`; a light version of the epftoolbox DNN without
+  hyperparameter search. Weekly retraining. Hourly rMAE 0.763, worse than LEAR.
+- **`ensemble`:** the median of `lear_load`, `lgbm` and `mlp` (members fixed in advance).
+  Hourly rMAE **0.677**, significantly better than `lear_prices` (DM −5.8).
+
 ### Planned
 
 In the order recommended by the [literature review](docs/research/literature-review.md):
-LEAR with exogenous forecasts (demand, weather, ESIOS wind/solar) → prediction intervals
-(conformal / quantile regression averaging) → LightGBM and a median ensemble → the
-epftoolbox DNN.
+weather and ESIOS wind/solar forecasts as inputs → prediction intervals (conformal /
+quantile regression averaging, building on LightGBM's quantiles) → the full epftoolbox
+DNN.
 
 ## Evaluation protocol
 
