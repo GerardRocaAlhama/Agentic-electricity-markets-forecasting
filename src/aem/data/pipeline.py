@@ -37,9 +37,11 @@ from aem.data import quality
 
 log = logging.getLogger(__name__)
 
-SOURCES = ("omie", "entsoe", "meteo")
+SOURCES = ("omie", "entsoe", "esios", "meteo")
 # The ENTSO-E probe records what is published before gate closure (12:00 Madrid).
 PROBE_WINDOW = (time(7, 0), time(12, 0))
+# The ESIOS probe also runs after the gate, to see whether D+1 values change later.
+ESIOS_PROBE_WINDOW = (time(8, 0), time(20, 0))
 UPDATE_DAYS = "7"
 # API keys the sources read from the environment (GitHub Secrets in the workflow).
 SECRETS = ("ENTSOE_API_KEY", "ESIOS_API_KEY")
@@ -70,11 +72,15 @@ def plan(due: list[str], now: datetime, force: bool = False) -> list[Step]:
     if "omie" in by_source or "entsoe_da_prices" in due:
         # Days OMIE never published are filled from ENTSO-E (same MIBEL auction).
         steps.append(Step("omie", ("fill-gaps",)))
+    if "esios" in by_source:
+        steps.append(Step("esios", ("update", "--days", UPDATE_DAYS)))
     if "meteo" in by_source:
         steps.append(Step("meteo", ("update", "--days", UPDATE_DAYS)))
     local = now.astimezone(quality.MADRID).time()
     if PROBE_WINDOW[0] <= local < PROBE_WINDOW[1]:
         steps.append(Step("entsoe", ("probe",)))
+    if ESIOS_PROBE_WINDOW[0] <= local < ESIOS_PROBE_WINDOW[1]:
+        steps.append(Step("esios", ("probe",)))
     return steps
 
 
@@ -96,6 +102,9 @@ def _entry(source: str) -> Callable[[list[str]], object]:
     if source == "entsoe":
         from aem.data import entsoe
         return entsoe.main
+    if source == "esios":
+        from aem.data import esios
+        return esios.main
     if source == "meteo":
         from aem.data import meteo
         return meteo.main

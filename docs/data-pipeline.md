@@ -5,12 +5,14 @@ when the pipeline fails.
 
 ## How it runs
 
-`.github/workflows/data-pipeline.yml` runs **every hour** (minute 17, UTC). Each run:
+`.github/workflows/data-pipeline.yml` runs **every hour** (minute 17, UTC), plus at 11:05
+and 11:35 Madrid to copy ESIOS's D+1 forecast before the 12:00 gate. Each run:
 
 1. **Ingest** (`python -m aem.data.pipeline run`). Asks `aem.data.quality` which datasets
    are behind schedule and downloads only those, always re-downloading the last 7 days so
    late revisions are picked up. Between 07:00 and 12:00 Madrid it also records the
-   ENTSO-E publication probe. A failing source does not stop the others.
+   ENTSO-E publication probe, and between 08:00 and 20:00 the ESIOS probe (did REE's
+   D+1 values change after the gate?). A failing source does not stop the others.
 2. **Quality check** (`python -m aem.data.quality check --against-git HEAD
    --log-revisions`). The Markdown report appears in the run summary.
 3. **Commit** `data/processed/` to `main`, unless the check found the data itself wrong
@@ -33,6 +35,7 @@ Actions minutes are free.
 | `entsoe_load_forecast` | tomorrow | 10:00 | 12:00 |
 | `entsoe_ws_forecast` (wind, solar) | tomorrow | 18:00 | 20:30 |
 | `entsoe_load_actual`, `entsoe_generation_actual`, `entsoe_flows` | yesterday | 02:00 | 09:00 |
+| `esios_forecast_d1` (REE D+1 demand, wind, solar PV) | tomorrow | 11:00 | 13:00 |
 | `meteo_forecast` (12 points, day-1 and day-2 runs) | the day after tomorrow | 06:00 | 14:00 |
 
 Before the "tries from" time the expected day is one day earlier. A day counts as present
@@ -50,9 +53,10 @@ delivery for forecasts, OMIE vs ENTSO-E prices, flat load, and late revisions (l
 
 ## Secrets
 
-Only one, and it is already set: `ENTSOE_API_KEY` (Settings → Secrets and variables →
-Actions). OMIE and Open-Meteo need no key. The issue alerts use the built-in
-`GITHUB_TOKEN`. `ESIOS_API_KEY` will be needed only when the ESIOS source is added.
+Two, both already set (Settings → Secrets and variables → Actions): `ENTSOE_API_KEY` and
+`ESIOS_API_KEY`. OMIE and Open-Meteo need no key. The issue alerts use the built-in
+`GITHUB_TOKEN`. Every run logs `Secret <NAME>: set / NOT set` (never the value), so the
+run log shows whether GitHub delivered each key.
 
 ## Common fixes
 
@@ -63,3 +67,20 @@ Actions). OMIE and Open-Meteo need no key. The issue alerts use the built-in
   still missing, add the day to `configs/data_quality.yaml` with a reason.
 - **Run the check locally**: `python -m aem.data.quality check`, or with
   `--now 2026-12-09T15:00:00Z` to see what it would say at another time.
+
+## As-of snapshots (what existed at the gate)
+
+ENTSO-E and ESIOS only return the latest version of a forecast, and both revise D+1 after
+it is first published. So the pipeline keeps copies of the D+1 values as it sees them:
+
+- `data/processed/entsoe_probe_snapshots/`: ENTSO-E load forecast, wind/solar forecast,
+  prices and actual load, copied between 07:00 and 12:00 Madrid;
+- `data/processed/esios_forecast_d1_snapshots/`: REE's D+1 demand, wind and solar PV,
+  copied every hour from 08:00 to 20:00 Madrid.
+
+Each row has `checked_at_utc` (and, for ESIOS, `published_at_utc` equal to it and
+`vintage = observed`; the main `esios_forecast_d1` table is `vintage = latest`, i.e. the
+version ESIOS returns today, which may postdate the gate).
+`aem.data.snapshots.as_of(df, day)` returns the last copy taken before that day's gate,
+which is exactly what a forecaster had at 12:00. The quality check warns when a day has no
+pre-gate copy. History before the snapshots start only has the latest version.

@@ -163,3 +163,28 @@ One line per decision: date, what, why. Anything unverified is marked "pending".
   wording above. LightGBM intervals stay out of the daily report until conformal
   recalibration. The `mlp` stays in the ensemble: removing it after seeing the test would
   make the ensemble result no longer out-of-sample.
+- 2026-12-09 · ESIOS verified with real downloads from GitHub Actions (key in GitHub
+  Secrets): API `api.esios.ree.es/indicators/<id>` with header `x-api-key`; values carry
+  `datetime_utc` and `geo_id` (8741 = Península). REE's day-ahead forecasts are 1775
+  (demand), 1777 (wind) and 1779 (solar PV): hourly, MW, `values_updated_at` 10:50 Madrid
+  on D-1 with all of D+1 already present, so they are available before the 12:00 gate.
+  Stored in `esios_forecast_d1` with `published_at_utc` = 11:00 Madrid on D-1 (observed
+  10:50 plus a margin). The 15-minute indicators 460/541/542 are rolling (460 was rewritten
+  at 11:21) and are not stored, to avoid post-gate values. An hourly `esios probe`
+  (08:00-20:00 Madrid) records `values_updated_at` and a hash of the D+1 values to confirm
+  the publication time and detect changes after the gate.
+- 2026-12-09 · As-of snapshots (asked by the PR 13 review): the hourly ESIOS probe keeps
+  the D+1 values it sees in `esios_forecast_d1_snapshots/` with `published_at_utc` =
+  observation time, next to the existing ENTSO-E `entsoe_probe_snapshots/`.
+  `aem.data.snapshots.as_of` picks the last copy before a day's gate. Pre-gate ENTSO-E
+  load-forecast copies exist only for the days the probe ran before 12:00 (the late
+  GitHub runs missed most of them); from now on the hourly schedule takes up to 5 a day.
+- 2026-12-09 · **Corrects** the ESIOS line above (Critic review of PR 15): the 10:50
+  publication time was seen once, and ESIOS returns only the latest version of each value.
+  `esios_forecast_d1` is therefore marked `vintage = latest` and
+  `published_rule = rule_d-1_11:00_latest_version`: its history (all of it before
+  2026-12-09) may hold re-runs made after the gate, a small and still unmeasured revision
+  risk; the same holds for the ENTSO-E forecast datasets. Copies observed before the gate
+  are `vintage = observed` in the snapshot tables, read with `aem.data.snapshots.as_of`,
+  which only accepts a full day with no empty value. Two extra pipeline runs at 11:05 and
+  11:35 Madrid (cron `5,35 9,10 * * *` UTC) aim to take one such copy every day.
