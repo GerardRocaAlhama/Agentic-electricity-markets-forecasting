@@ -73,7 +73,7 @@ jobs:
             refresh)  python -m aem.data.pipeline run --force ;;
             esios-discover)
                       python -m aem.data.esios discover
-                      python -m aem.data.esios sample ;;
+                      python -m aem.data.esios sample 460 541 542 1775 1777 1779 10358 2563 ;;
             backfill) python -m aem.data.pipeline backfill --sources "$SOURCES" \
                         --start "$START" ${END:+--end "$END"} ;;
           esac
