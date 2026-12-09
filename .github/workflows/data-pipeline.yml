@@ -1,0 +1,141 @@
+name: Data pipeline
+
+# One workflow for every data source (OMIE, ENTSO-E, Open-Meteo). It replaces the three
+# per-source workflows (omie-daily, entsoe-daily, meteo-daily).
+#
+# Why hourly: GitHub delays scheduled runs, and in December 2026 runs started 8 to 13
+# hours late, so a fixed daily slot cannot be trusted. Each run only downloads what is
+# due (see src/aem/data/pipeline.py), so most runs do nothing and take under a minute.
+# Minute 17 avoids the top of the hour, when GitHub queues are longest.
+#
+# Each run:
+#   1. ingest: update the datasets whose next delivery day may be published by now;
+#      between 07:00 and 12:00 Madrid also record the ENTSO-E publication probe;
+#   2. quality: python -m aem.data.quality check (report in the run summary);
+#   3. commit and push data/processed/ unless the quality check found the data wrong
+#      (duplicates, impossible values, leaks: exit code 2);
+#   4. fail the run and open (or update) a GitHub issue labelled "data-pipeline" when
+#      anything failed; close that issue when a run is clean again.
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "auto (what is due), refresh (every source) or backfill (date range)"
+        type: choice
+        options: [auto, refresh, backfill]
+        default: auto
+      sources:
+        description: "Backfill only: omie, entsoe, meteo (comma-separated)"
+        default: "omie,entsoe,meteo"
+      start:
+        description: "Backfill only: first day (YYYY-MM-DD)"
+        default: "2026-01-01"
+      end:
+        description: "Backfill only: last day (YYYY-MM-DD), empty = tomorrow"
+        default: ""
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: data-pipeline
+  cancel-in-progress: false
+
+jobs:
+  pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -e .
+
+      - name: Ingest
+        id: ingest
+        continue-on-error: true
+        env:
+          ENTSOE_API_KEY: ${{ secrets.ENTSOE_API_KEY }}
+          MODE: ${{ inputs.mode || 'auto' }}
+          SOURCES: ${{ inputs.sources }}
+          START: ${{ inputs.start }}
+          END: ${{ inputs.end }}
+        run: |
+          case "$MODE" in
+            auto)     python -m aem.data.pipeline run ;;
+            refresh)  python -m aem.data.pipeline run --force ;;
+            backfill) python -m aem.data.pipeline backfill --sources "$SOURCES" \
+                        --start "$START" ${END:+--end "$END"} ;;
+          esac
+
+      - name: Data-quality check
+        id: quality
+        run: |
+          set +e
+          python -m aem.data.quality check --against-git HEAD --log-revisions \
+            --report quality-report.md
+          code=$?
+          cat quality-report.md >> "$GITHUB_STEP_SUMMARY"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Commit processed data
+        if: steps.quality.outputs.code != '2'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/processed/
+          if git diff --cached --quiet; then
+            echo "No data changes"
+            exit 0
+          fi
+          git commit -m "data: update $(date -u +%Y-%m-%dT%H:%M)"
+          # Other workflows also push to main: rebase and retry.
+          for i in 1 2 3 4; do
+            git pull --rebase && git push && exit 0
+            sleep $((i * 10))
+          done
+          exit 1
+
+      - name: Report status in a GitHub issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INGEST: ${{ steps.ingest.outcome }}
+          QUALITY: ${{ steps.quality.outputs.code }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Data pipeline failing"
+          open=$(gh issue list --label data-pipeline --state open --json number --jq '.[0].number' || true)
+          if [ "$INGEST" = "success" ] && [ "$QUALITY" = "0" ]; then
+            if [ -n "$open" ]; then
+              gh issue close "$open" --comment "Fixed: clean run $RUN_URL"
+            fi
+            exit 0
+          fi
+          # Same failure as last time: do not comment again every hour.
+          sig=$( (echo "$INGEST"; grep '^| error' quality-report.md 2>/dev/null) | sha1sum | cut -c1-12)
+          body=$(printf '%s\n\nIngest step: **%s**. Quality check exit code: **%s** (2 = data not committed).\n\nRun: %s\n\n<!-- sig:%s -->\n' \
+            "$(cat quality-report.md 2>/dev/null || echo 'No quality report')" "$INGEST" "$QUALITY" "$RUN_URL" "$sig")
+          if [ -z "$open" ]; then
+            gh label create data-pipeline --color B60205 \
+              --description "Automatic alerts from the data pipeline" 2>/dev/null || true
+            gh issue create --title "$title" --label data-pipeline --body "$body"
+          else
+            last=$(gh issue view "$open" --json body,comments \
+                     --jq '([.body] + [.comments[].body]) | last')
+            if ! grep -q "sig:$sig" <<< "$last"; then
+              gh issue comment "$open" --body "$body"
+            fi
+          fi
+
+      - name: Fail the run if anything failed
+        if: steps.ingest.outcome != 'success' || steps.quality.outputs.code != '0'
+        run: |
+          echo "::error::Ingest: ${{ steps.ingest.outcome }}, quality exit code: ${{ steps.quality.outputs.code }}. See the run summary."
+          exit 1

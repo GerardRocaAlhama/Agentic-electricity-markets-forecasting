@@ -98,6 +98,24 @@ One line per decision: date, what, why. Anything unverified is marked "pending".
   Hourly test result 2024-2026: rMAE 0.715 (D-1: 0.875).
 - 2026-12-09 · Repo translated to English for visibility (docs, comments, docstrings, log
   messages). Entries above are faithful translations of the original Spanish lines.
+- 2026-12-09 · Data pipeline: GitHub ran the scheduled ingest workflows **8 to 13 hours
+  late** (checked against the Actions run history 2026-12-02..09: e.g. the 07:30 UTC
+  ENTSO-E probe ran at 19:42-21:30 UTC, the 12:30 UTC OMIE run at 23:40 UTC), so every
+  "pre gate-closure" probe since 2026-12-04 was really taken after 12:00 Madrid. The
+  three per-source workflows are replaced by one hourly `data-pipeline.yml` that only
+  downloads datasets that are due (`aem.data.pipeline`), and the probe runs on any hourly
+  run that lands between 07:00 and 12:00 Madrid.
+- 2026-12-09 · Data quality: `aem.data.quality` checks every processed dataset on every
+  run (schema, duplicates, DST-aware completeness in minutes, resolution policy, ranges,
+  recent nulls, freshness in Madrid time, published_at < delivery for forecasts, OMIE vs
+  ENTSO-E prices, flatlines, late revisions against git). Historical gaps found in the
+  first audit are listed with a reason in `configs/data_quality.yaml`; any new gap fails
+  the run. The 28-29/04/2025 blackout days are missing in ENTSO-E actuals and flows.
+- 2026-12-09 · Verified with the probe CSV: the ENTSO-E load forecast for D+1 changes
+  after it is first published (three different value hashes for 2026-12-09 between 19:42
+  and 21:30 UTC on 2026-12-08). The API only returns the last version, so the stored
+  `entsoe_load_forecast` can hold values revised after the 12:00 cut-off. Modeling should
+  treat it as a small leak risk until the probe snapshots measure the size of the change.
 - 2026-12-09 · Modeling: audit of the merged LEAR and backtest (and of open PR #9, intra-hour
   shape). No leakage found: every model gets the history filtered by `available_as_of`,
   `check_no_leakage` runs every day, models also drop D and later themselves, and a shock

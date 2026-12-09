@@ -1,0 +1,46 @@
+# Data-quality settings for aem.data.quality (Spain).
+#
+# known_gaps: historical days that the source itself does not cover in full. They were
+# found by the first full audit (2026-12-09) and are reported as "info" instead of
+# failing the daily check. Any gap that is NOT listed here fails the pipeline, so a new
+# gap is noticed the day it appears. Add a day only after checking that the source
+# really lacks it (re-download first), and always with a reason.
+recent_days: 14          # window for the null-share, flatline and cross-source checks
+max_null_share: 0.05     # error above 5 % empty values in a core column over that window
+known_gaps:
+  - dataset: entsoe_da_prices
+    series: FR
+    reason: "not in the ENTSO-E download used for the 2026-12-09 audit; re-download to confirm"
+    days: [2026-11-21]
+  - dataset: entsoe_load_forecast
+    series: ES
+    reason: "not in the ENTSO-E download used for the 2026-12-09 audit; re-download to confirm"
+    days: [2022-10-30]
+  - dataset: entsoe_ws_forecast
+    series: ES/solar
+    reason: "not in the ENTSO-E download used for the 2026-12-09 audit; re-download to confirm"
+    days: [2022-10-30, 2024-12-07, 2024-12-08, 2024-12-09, 2024-12-10, 2024-12-11, 2026-06-11, 2026-06-16, 2026-11-06, 2026-11-07, 2026-11-08, 2026-11-09, 2026-11-10, 2026-11-11, 2026-11-12]
+  - dataset: entsoe_ws_forecast
+    series: ES/wind_onshore
+    reason: "not in the ENTSO-E download used for the 2026-12-09 audit; re-download to confirm"
+    days: [2020-01-05, 2022-10-30, 2024-06-02, 2025-03-31, 2026-02-02, 2026-02-13, 2026-02-14, 2026-02-15, 2026-02-16, 2026-02-17, 2026-02-20, 2026-03-16, 2026-03-17, 2026-03-27, 2026-03-30, 2026-06-11, 2026-06-16, 2026-11-06, 2026-11-07, 2026-11-08, 2026-11-09, 2026-11-10, 2026-11-11, 2026-11-12]
+  - dataset: entsoe_load_actual
+    series: ES
+    reason: "Iberian blackout of 28/04/2025: ENTSO-E has no full data"
+    days: [2025-04-28, 2025-04-29]
+  - dataset: entsoe_load_actual
+    series: ES
+    reason: "not in the ENTSO-E download used for the 2026-12-09 audit; re-download to confirm"
+    days: [2023-11-21, 2024-10-11, 2026-06-11, 2026-10-25]
+  - dataset: entsoe_generation_actual
+    series: ES
+    reason: "Iberian blackout of 28/04/2025: ENTSO-E has no full data"
+    days: [2025-04-28, 2025-04-29]
+  - dataset: entsoe_generation_actual
+    series: ES
+    reason: "not in the ENTSO-E download used for the 2026-12-09 audit; re-download to confirm"
+    days: [2019-12-24, 2020-05-19, 2023-10-01, 2023-11-21, 2023-11-22, 2024-10-27, 2025-10-26, 2026-05-21, 2026-10-25, 2026-11-07]
+  - dataset: entsoe_flows
+    series: ES/FR
+    reason: "Iberian blackout of 28/04/2025: ENTSO-E has no full data"
+    days: [2025-04-28, 2025-04-29]
