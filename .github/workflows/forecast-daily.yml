@@ -49,7 +49,7 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-      - run: pip install -e ".[lear,viz]"
+      - run: pip install -e ".[lear,gbm,viz]"
 
       # Also after a data-pipeline run: new inputs may let a waiting model forecast.
       - name: Forecast every day whose gate is still open

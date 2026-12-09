@@ -37,12 +37,32 @@ def _lear(price_col: str) -> Model:
     return LEAR(price_col=price_col)
 
 
+def _zoo(name: str) -> Callable[[str], Model]:
+    """Factory for a model of ``aem.models.zoo`` (imported lazily, like ``_lear``).
+
+    The ``*_qh`` models add the learned intra-hour profile to an hourly model. The ones
+    that use the ENTSO-E load forecast raise ``InsufficientHistoryError`` until the
+    forecast for D is in ``data/processed/``, so the hourly live run retries them.
+    """
+
+    def factory(price_col: str) -> Model:
+        from aem.models.zoo import build
+
+        return build(name, price_col)
+
+    return factory
+
+
 #: Factories ``price_col -> Model``. Order is the display order in the scoreboard.
+#: The last three won the walk-forward comparison (``results/comparison/README.md``).
 LIVE_MODELS: list[Callable[[str], Model]] = [
     NaiveSimilarDay,
     lambda col: NaiveLag(1, col),
     lambda col: NaiveLag(7, col),
     _lear,
+    _zoo("ensemble_qh"),
+    _zoo("lear_load_qh"),
+    _zoo("lgbm_qh"),
 ]
 
 
