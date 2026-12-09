@@ -22,15 +22,18 @@ commit `959e3e5`; later commits only renamed `models/intrahour.py` to
   (main metric, below 1 beats the naive); sMAPE in % (unstable near 0 EUR/MWh, frequent at
   Spanish solar noon: reported only as a complement); at 15 min, **shape MAE** = error of
   each quarter's deviation from its hourly mean. Diebold-Mariano (DM) on daily MAE with
-  Newey-West variance (7 lags), one-sided: a negative statistic favours the model.
+  Newey-West variance (7 lags), one-sided: a negative statistic favours the model. This
+  is the univariate DM on the daily average loss, not the multivariate DM of Lago et al.
+  (2021). Many pairs are tested (14 per resolution) with no multiple-comparison
+  correction, so treat p-values near 0.05 as inconclusive.
 
-> **Caveat on the load forecast (found by the Data thread on 2026-12-09).** ENTSO-E only
-> returns the last version of the load forecast, and the probe saw it revised after first
-> publication. The historical values used here may therefore include revisions made after
-> the 12:00 cutoff, so the gains of the load-based models (`lear_load`, `lgbm`, `mlp`,
-> `ensemble`) over `lear_prices` are **provisional** until the probe snapshots measure how
-> big those revisions are. `lear_prices` and the naive models are not affected, and live
-> forecasts only use what was stored before the cutoff.
+> **Caveat on the load forecast.** ENTSO-E only returns the latest version of the load
+> forecast, so the stored history can include revisions made after the 12:00 cutoff. The
+> Critic review measured them at 0.24 to 0.82 % mean absolute against the first probe
+> snapshot of each day, and tested how much that can matter (LEAR, 2025-12 to 2026-11):
+> price-only MAE 18.96, stored forecast 18.58, stored forecast plus revision-sized noise
+> 18.56, perfect knowledge of the **actual** load 18.42. Even perfect foresight gains only
+> 0.16 EUR/MWh, so the revisions cannot explain the load models' gain over `lear_prices`.
 
 ## The models
 
@@ -52,7 +55,7 @@ Without `_qh`, an hourly forecast is repeated in the 4 quarters of its hour.
 | Model | MAE | RMSE | sMAPE % | rMAE | DM vs similar day | DM vs D-1 | DM vs `lear_prices` |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | **ensemble** | **15.75** | **22.61** | 53.2 | **0.677** | −11.4 | −10.3 | −5.8 |
-| lgbm | 16.23 | 23.75 | **53.0** | 0.698 | −11.2 | −10.1 | −1.6 (p = 0.05) |
+| lgbm | 16.23 | 23.75 | **53.0** | 0.698 | −11.2 | −10.1 | −1.6 (p = 0.05, not significant) |
 | lear_load | 16.27 | 22.79 | 54.7 | 0.700 | −10.2 | −8.3 | −3.3 |
 | lear_prices | 16.62 | 23.38 | 54.9 | 0.715 | −10.0 | −8.5 | — |
 | mlp | 17.75 | 24.78 | 57.1 | 0.763 | −7.7 | −5.0 | +4.5 (worse) |
@@ -105,7 +108,9 @@ shape model reaches 3.08: combining it with the ensemble is the obvious next gai
 | Official test | **56.5 %** (nominal 80 %) | 32.6 | 86.6 | 5.59 |
 
 The intervals are **too narrow**: boosting quantiles fitted in-sample are overconfident.
-They must not be shown as 80 % intervals until they are recalibrated (conformal
+Both tails are too narrow (about 24 % of prices fall below `q10` and 18 % above `q90`
+in every year), most likely because the quantile boosters overfit in-sample. They must not
+be shown as 80 % intervals until they are recalibrated (conformal
 correction with the last 60 days of errors, literature step 6).
 
 ## Reading
@@ -115,7 +120,8 @@ correction with the last 60 days of errors, literature step 6).
   best model**: −32 % MAE vs the similar-day naive and −23 % vs D-1 on the hourly test,
   and also significantly better than `lear_prices` alone (DM −5.8).
 - **The load forecast helps**: `lear_load` beats `lear_prices` (DM −3.3) in every year.
-- **LightGBM** is as good as LEAR with load on average, better in 2024-2025, worse in 2022, 2023 and 2026:
+- **LightGBM** is as good as LEAR with load on average (its edge over `lear_prices` is not
+  significant, p = 0.05), better in 2024-2025, worse in 2022, 2023 and 2026:
   the two make different errors, which is why the ensemble gains.
 - **The MLP is the weakest** trained model (no hyperparameter search yet). It still adds
   value inside the median ensemble, but on its own it is not worth running.

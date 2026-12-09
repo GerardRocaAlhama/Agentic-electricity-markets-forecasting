@@ -36,7 +36,7 @@
 | Variable | Source | Published (UTC) | Available at 12:00 CET on D-1? | Test |
 |---|---|---|---|---|
 | ES prices D-1, D-2, D-3, D-7 | OMIE | 13:00 Madrid on the day before delivery | yes | `tests/models/test_new_models.py::test_ignore_prices_of_d_and_later` |
-| ES load forecast for D and D-1 | ENTSO-E A65 | 10:00 Madrid on D-1 (legal deadline, probe-verified) | yes | `tests/features/test_exog.py`, `tests/models/test_new_models.py::test_ignore_load_published_after_cutoff`, `::test_load_of_d_published_late_means_no_forecast` |
+| ES load forecast for D and D-1 | ENTSO-E A65 | 10:00 Madrid on D-1 (legal deadline; the probe shows it exists before the cutoff, but the stored values are the latest revision, see `docs/decisions.md`) | yes | `tests/features/test_exog.py`, `tests/models/test_new_models.py::test_ignore_load_published_after_cutoff`, `::test_load_of_d_published_late_means_no_forecast` |
 | 15-min price profile, last 28 days | OMIE | as above | yes | `tests/models/test_quarter_hour.py::test_profile_ignores_day_d` |
 | Weekday, month, hour | calendar | — | yes | — |
 

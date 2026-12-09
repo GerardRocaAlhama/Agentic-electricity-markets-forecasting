@@ -155,3 +155,11 @@ One line per decision: date, what, why. Anything unverified is marked "pending".
   part of them could come from those revisions. Live forecasts are not affected (they only
   see what is in the parquet at run time). To be re-measured once the probe snapshots give
   the size of the revisions; `lear_prices` (rMAE 0.715) is unaffected.
+- 2026-12-09 · Modeling (after the Critic review of PR 13): the backtest load forecast is the
+  latest ENTSO-E version, not the one that existed at the cutoff. Revisions after the cutoff
+  measured at 0.24-0.82 % mean absolute against the first probe snapshot. Sensitivity
+  (LEAR, 2025-12 to 2026-11, MAE): no load 18.96, stored 18.58, stored + revision-sized
+  noise 18.56, actual load 18.42. The load gain stands; this replaces the "provisional"
+  wording above. LightGBM intervals stay out of the daily report until conformal
+  recalibration. The `mlp` stays in the ensemble: removing it after seeing the test would
+  make the ensemble result no longer out-of-sample.

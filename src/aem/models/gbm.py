@@ -8,7 +8,7 @@ Design choices (fixed a priori, nothing tuned on the test period):
 - One global model for the 24 hours (hour as a feature), one booster per quantile
   (10 %, 50 %, 90 %). The **median is the point forecast**: it is the MAE-optimal
   forecast, and MAE is the project's main metric.
-- Features of row (t, h): hour, weekday, month; prices of t-1, t-2, t-3, t-7 at hour h;
+- Features of row (t, h): hour, weekday; prices of t-1, t-2, t-3, t-7 at hour h;
   the 24 prices of t-1 and their mean/min/max/std; with ``load``: the load forecast
   for t and t-1 at hour h, its daily mean/min/max for t and the change h vs t-1.
 - Target and price inputs go through the same median/MAD + asinh transform as LEAR,
