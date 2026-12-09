@@ -34,7 +34,9 @@ data (since 01/10/2025).
 
 - Install: `pip install -e ".[dev]"`
 - Tests: `pytest` · Lint: `ruff check src tests`
-- OMIE data: `python -m aem.data.omie update --days 7` · history: `make backfill`
+- Data: the hourly `Data pipeline` workflow updates every source (runbook in
+  `docs/data-pipeline.md`) · OMIE by hand: `python -m aem.data.omie update --days 7` ·
+  history: `make backfill`
 
 Before calling a task done: `ruff check src tests` and `pytest` with no errors.
 
@@ -64,7 +66,7 @@ does it.
 | Role | Writes in | Read only |
 |---|---|---|
 | Research (one-off) | `docs/research/` | everything |
-| Data | `src/aem/data/`, `tests/data/` (and the existing `tests/test_omie_parser.py`), `data/processed/`, `configs/` (`sources` section), ingestion workflows (`.github/workflows/omie-daily.yml` and new ones) | the rest |
+| Data | `src/aem/data/`, `tests/data/` (and the existing `tests/test_omie_parser.py`), `data/processed/`, `configs/` (`sources` section), the ingestion workflow (`.github/workflows/data-pipeline.yml`) | the rest |
 | Modeling | `src/aem/features/`, `src/aem/models/`, `src/aem/evaluation/`, `tests/{features,models,evaluation}/`, `results/`, `notebooks/` | `src/aem/data/`, `data/` |
 | Critic | PR comments; leakage tests in `tests/leakage/` (in its own PR) | everything |
 | Human / coordinator | `CLAUDE.md`, `.claude/`, `pyproject.toml`, `docs/agents.md`, `README.md` | — |

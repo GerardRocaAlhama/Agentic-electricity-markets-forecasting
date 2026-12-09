@@ -56,7 +56,7 @@ Critic:  reviews every Data and Modeling PR before merge
 | `src/aem/data/`, `tests/data/`, `tests/test_omie_parser.py` | Data | |
 | `data/processed/` | Data (and the daily Action) | Nobody else writes parquets here |
 | `configs/*.yaml` → `sources` | Data | The other keys (`target`, dates) belong to the human |
-| `.github/workflows/omie-daily.yml` and new ingestion workflows | Data | `ci.yml` belongs to the human |
+| `.github/workflows/data-pipeline.yml` (ingestion) | Data | `ci.yml` belongs to the human |
 | `src/aem/features/`, `src/aem/models/`, `src/aem/evaluation/` | Modeling | |
 | `tests/features/`, `tests/models/`, `tests/evaluation/` | Modeling | |
 | `results/`, `notebooks/` | Modeling | `results/` only holds small outputs (metric CSV/JSON) |

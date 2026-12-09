@@ -169,13 +169,11 @@ ENTSO-E needs `ENTSOE_API_KEY` in `.env` (see `.env.example`).
 
 ## Daily automation
 
-GitHub Actions keep the data fresh every day (times in UTC):
+Everything runs on free GitHub Actions:
 
 | Workflow | When | What |
 |---|---|---|
-| `OMIE daily ingest` | 12:30 and 14:30 | Next day's prices after OMIE publishes (~13:00 Madrid) |
-| `ENTSO-E daily ingest` | 07:30, 08:30, 09:30 (probe), 17:45 (update) | Forecasts and actuals; fills any OMIE gap |
-| `Open-Meteo daily ingest` | 06:15 | Weather forecasts for the next two days |
+| `Data pipeline` | hourly | Downloads whichever sources are due (OMIE, ENTSO-E, Open-Meteo), re-downloads the last 7 days to catch revisions, runs the data-quality checks, and commits the data only if they pass. A failing check fails the run and opens a `data-pipeline` issue. Running hourly means a delayed GitHub run is covered by the next one. Runbook: [`docs/data-pipeline.md`](docs/data-pipeline.md). |
 | `CI` | every push and PR | `ruff` + `pytest` |
 
 ## Repository layout
