@@ -40,8 +40,8 @@ from aem.evaluation.metrics import dm_table, interval_metrics, pinball, summariz
 from aem.evaluation.run_lear import _blocks
 from aem.evaluation.run_naive import _git_commit
 from aem.models.ensemble import median_of_forecasts
-from aem.models.intrahour import IntrahourProfile
 from aem.models.naive import default_naive_models
+from aem.models.quarter_hour import IntrahourProfile
 from aem.models.zoo import ENSEMBLE_MEMBERS, build
 
 REFERENCE = "naive_similar_day"

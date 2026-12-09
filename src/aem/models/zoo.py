@@ -22,8 +22,8 @@ from pathlib import Path
 from aem.features.exog import DEFAULT_LOAD_DIR, AsOfDailyMatrix, load_forecast_matrix
 from aem.models.base import Model
 from aem.models.ensemble import MedianEnsemble
-from aem.models.intrahour import QuarterHourModel
 from aem.models.lear import LEAR
+from aem.models.quarter_hour import QuarterHourModel
 
 #: Members of the median ensemble, chosen a priori (LEAR + boosting + network).
 ENSEMBLE_MEMBERS = ("lear_load", "lgbm", "mlp")

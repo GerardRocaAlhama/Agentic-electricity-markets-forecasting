@@ -63,3 +63,16 @@ def test_daily_losses_use_common_periods():
     })
     out = daily_losses(fc)
     assert out.loc[date(2025, 12, 2), "a"] == pytest.approx(1.0)  # sin el periodo con NaN
+
+
+def test_interval_metrics_and_pinball():
+    from aem.evaluation.metrics import interval_metrics, pinball
+
+    y = np.array([0.0, 10.0, 20.0])
+    out = interval_metrics(y, np.array([-1.0, 0.0, 0.0]), np.array([1.0, 5.0, 30.0]), 0.8)
+    assert out["coverage"] == 2 / 3
+    assert out["mean_width"] == (2 + 5 + 30) / 3
+    # the miss of 5 EUR above the interval costs (2 / 0.2) * 5 = 50
+    assert out["winkler"] == (2 + 5 + 30 + 50) / 3
+    assert pinball(np.array([10.0]), np.array([0.0]), 0.9) == 9.0
+    assert pinball(np.array([0.0]), np.array([10.0]), 0.9) == pytest.approx(1.0)

@@ -1,4 +1,11 @@
-"""Intra-hour shape: how the 4 quarters of an hour deviate from the hourly mean.
+"""Quarter-hour wrapper: any hourly model + a simple intra-hour profile, usable live.
+
+(Named ``quarter_hour`` so it does not clash with ``models/intrahour.py`` of the open
+shape-model PR, whose Lasso shape is more accurate but needs stored level forecasts.
+``IntrahourProfile`` here is the same idea as its ``LevelProfile28`` benchmark, but takes
+the as-of price history directly, so the daily job can call it without stored forecasts.)
+
+Intra-hour shape: how the 4 quarters of an hour deviate from the hourly mean.
 
 Since 01/10/2025 the Spanish day-ahead market clears in 15-minute periods. The hourly
 models predict the hourly mean; this module adds the **shape** of the quarters inside
@@ -84,4 +91,7 @@ class QuarterHourModel:
 
     def predict(self, history: pd.DataFrame, target_utc: pd.DatetimeIndex) -> pd.Series:
         base = self.hourly.predict(history, target_utc).reindex(target_utc)
+        # Flatten to the hourly mean first, so a base that already has a shape (e.g. a
+        # 15-min naive) does not get it twice.
+        base = base.groupby(target_utc.floor("h")).transform("mean")
         return base + self.shape.predict_deviation(history, target_utc)
