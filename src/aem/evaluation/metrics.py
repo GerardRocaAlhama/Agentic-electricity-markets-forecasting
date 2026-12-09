@@ -1,15 +1,15 @@
-"""Métricas de error puntual y test de Diebold-Mariano.
+"""Point error metrics and the Diebold-Mariano test.
 
-Convenciones
-------------
-- MAE y RMSE en EUR/MWh.
-- sMAPE en %, con ``2|y - f| / (|y| + |f|)``; si ``y = f = 0`` el término vale 0. Es
-  inestable con precios cerca de 0 (frecuentes en España a mediodía): solo complemento.
-- rMAE = MAE del modelo / MAE del ingenuo de día similar **en los mismos periodos**.
-- Diebold-Mariano sobre la pérdida media **diaria** (los errores de un mismo día están
-  correlacionados), con varianza HAC de Newey-West (pesos de Bartlett) y ``hac_lags``
-  retardos, porque las diferencias de pérdida entre días también están autocorrelacionadas
-  (precios persistentes). ``dm_table`` usa 7 por defecto.
+Conventions
+-----------
+- MAE and RMSE in EUR/MWh.
+- sMAPE in %, with ``2|y - f| / (|y| + |f|)``; if ``y = f = 0`` the term is 0. It is
+  unstable with prices near 0 (common in Spain at midday): supplementary only.
+- rMAE = model MAE / similar-day naive MAE **on the same periods**.
+- Diebold-Mariano on the mean **daily** loss (errors within a day are correlated), with
+  a Newey-West HAC variance (Bartlett weights) and ``hac_lags`` lags, because loss
+  differences between days are also autocorrelated (persistent prices). ``dm_table``
+  uses 7 by default.
 """
 
 from __future__ import annotations
@@ -36,18 +36,18 @@ def smape(y: pd.Series | np.ndarray, f: pd.Series | np.ndarray) -> float:
 
 
 def _normal_sf(z: float) -> float:
-    """P(Z > z) para una normal estándar."""
+    """P(Z > z) for a standard normal."""
     return 0.5 * math.erfc(z / math.sqrt(2))
 
 
 def diebold_mariano(
     loss_a: pd.Series, loss_b: pd.Series, hac_lags: int = 0
 ) -> tuple[float, float]:
-    """Test DM de una cola: H1 = el modelo A tiene **menor** pérdida que B.
+    """One-sided DM test: H1 = model A has **lower** loss than B.
 
-    ``loss_a`` y ``loss_b`` son pérdidas diarias alineadas por índice (p. ej. MAE de cada
-    día). ``hac_lags`` retardos de Newey-West (0 = varianza simple). Devuelve
-    ``(estadístico, p-valor)``; un estadístico negativo favorece a A.
+    ``loss_a`` and ``loss_b`` are daily losses aligned by index (e.g. the MAE of each
+    day). ``hac_lags`` Newey-West lags (0 = plain variance). Returns
+    ``(statistic, p-value)``; a negative statistic favours A.
     """
     d = (loss_a - loss_b).dropna().to_numpy(dtype=float)
     n = len(d)
@@ -66,7 +66,7 @@ def diebold_mariano(
 
 
 def hourly_mean_deviation(df: pd.DataFrame, col: str) -> pd.Series:
-    """Desviación de cada cuarto respecto a la media de su hora UTC (forma intrahoraria)."""
+    """Deviation of each quarter from the mean of its UTC hour (intra-hour shape)."""
     hour = df["delivery_start_utc"].dt.floor("h")
     return df[col] - df.groupby(hour)[col].transform("mean")
 
@@ -80,12 +80,12 @@ def summarize(
     reference_model: str,
     by: str | None = None,
 ) -> pd.DataFrame:
-    """Tabla de métricas por modelo (y por ``by``: ``"year"`` o ``"month"`` local).
+    """Metrics table per model (and per ``by``: local ``"year"`` or ``"month"``).
 
-    ``forecasts`` en formato largo: ``delivery_start_utc, delivery_date, model, forecast,
-    actual``. Solo se usan los periodos donde **todos** los modelos tienen previsión, para
-    que se comparen sobre el mismo conjunto. Añade ``rmae`` frente a ``reference_model``
-    y, a 15 min, ``shape_mae`` (error de la desviación respecto a la media horaria).
+    ``forecasts`` in long format: ``delivery_start_utc, delivery_date, model, forecast,
+    actual``. Only periods where **all** models have a forecast are used, so they are
+    compared on the same set. Adds ``rmae`` against ``reference_model`` and, at 15 min,
+    ``shape_mae`` (error of the deviation from the hourly mean).
     """
     wide = forecasts.pivot_table(
         index="delivery_start_utc", columns="model", values="forecast", aggfunc="first"
@@ -102,7 +102,7 @@ def summarize(
             index=wide.index,
         )
     elif by is not None:
-        raise ValueError(f"by debe ser None, 'year' o 'month', no {by!r}")
+        raise ValueError(f"by must be None, 'year' or 'month', not {by!r}")
 
     is_qh = (wide.index.to_series().diff().dropna() == pd.Timedelta(minutes=15)).any()
     rows = []
@@ -125,10 +125,10 @@ def summarize(
 
 
 def daily_losses(forecasts: pd.DataFrame) -> pd.DataFrame:
-    """MAE de cada día de entrega por modelo (filas: día, columnas: modelo).
+    """MAE of each delivery day per model (rows: day, columns: model).
 
-    Como ``summarize``, solo usa los periodos donde todos los modelos tienen previsión,
-    para que cada día se compare sobre los mismos periodos.
+    Like ``summarize``, it only uses periods where all models have a forecast, so each
+    day is compared on the same periods.
     """
     n_models = forecasts["model"].nunique()
     ok = forecasts.dropna(subset=["forecast"])
@@ -140,7 +140,7 @@ def daily_losses(forecasts: pd.DataFrame) -> pd.DataFrame:
 
 
 def dm_table(forecasts: pd.DataFrame, reference_model: str, hac_lags: int = 7) -> pd.DataFrame:
-    """DM de cada modelo frente a la referencia (H1: el modelo es mejor que la referencia)."""
+    """DM of each model against the reference (H1: the model beats the reference)."""
     losses = daily_losses(forecasts).dropna()
     rows = []
     for model in losses.columns:

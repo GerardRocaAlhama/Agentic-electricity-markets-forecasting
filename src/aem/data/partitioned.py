@@ -1,9 +1,9 @@
-"""Parquets particionados por mes: ``data/processed/<fuente>_<dataset>/AAAA-MM.parquet``.
+"""Parquets partitioned by month: ``data/processed/<source>_<dataset>/YYYY-MM.parquet``.
 
-Por qué: el pipeline diario sube los parquets a git. Con un único fichero por dataset,
-cada actualización reescribe todo el histórico (decenas de MB) y el repositorio crece sin
-control. Con un fichero por mes (hora de Madrid del inicio de la entrega) solo cambian los
-meses tocados. Se leen igual con ``pd.read_parquet(directorio)`` o con DuckDB
+Why: the daily pipeline commits the parquets to git. With a single file per dataset,
+every update rewrites the whole history (tens of MB) and the repository grows without
+bound. With one file per month (Madrid time of the delivery start) only the months
+touched change. They read the same with ``pd.read_parquet(directory)`` or with DuckDB
 (``read_parquet('data/processed/entsoe_flows/*.parquet')``).
 """
 
@@ -18,22 +18,22 @@ MADRID = "Europe/Madrid"
 
 
 def month_of(ts: pd.Series) -> pd.Series:
-    """Mes (``AAAA-MM``) de cada marca de tiempo UTC, en hora de Madrid."""
+    """Month (``YYYY-MM``) of each UTC timestamp, in Madrid time."""
     return ts.dt.tz_convert(MADRID).dt.strftime("%Y-%m")
 
 
 def read_dataset(directory: Path) -> pd.DataFrame:
     files = sorted(directory.glob("*.parquet"))
     if not files:
-        raise FileNotFoundError(f"No hay parquets en {directory}")
+        raise FileNotFoundError(f"No parquets in {directory}")
     return pd.concat([pd.read_parquet(f) for f in files], ignore_index=True)
 
 
 def upsert(directory: Path, new: pd.DataFrame, unique: Sequence[str],
            time_col: str = "delivery_start_utc") -> list[str]:
-    """Une ``new`` con los meses ya guardados (gana lo nuevo) y reescribe solo esos meses.
+    """Merge ``new`` into the months already stored (new rows win) and rewrite only those.
 
-    Devuelve los meses que cambiaron.
+    Returns the months that changed.
     """
     directory.mkdir(parents=True, exist_ok=True)
     written = []

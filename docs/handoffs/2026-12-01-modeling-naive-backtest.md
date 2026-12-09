@@ -1,52 +1,52 @@
-# Modeling · ingenuos y backtest · 2026-12-01
+# Modeling · naives and backtest · 2026-12-01
 
-**Estado:** terminado
-**Rama / PR:** `claude/project-thread-susxbr` (impuesta por la sesión) · PR pendiente de número
+**Status:** done
+**Branch / PR:** `claude/project-thread-susxbr` (set by the session) · PR number pending
 
-## Qué hice
+## What I did
 
-- `src/aem/models/base.py`: protocolo `Model` (`fit`, `predict(history, target_utc)`) y
-  `InsufficientHistoryError` (el backtest deja NaN ese día; cualquier otro error aborta).
-- `src/aem/models/naive.py`: `NaiveSimilarDay` (D-7 lun/sáb/dom, D-1 resto), `NaiveLag(1)`
-  y `NaiveLag(7)`, emparejando por hora de reloj de Madrid (días de 23/25 h tratados).
-- `src/aem/evaluation/backtest.py`: walk-forward diario; histórico filtrado con
-  `available_as_of` y comprobado con `check_no_leakage` en cada día; salida larga con
-  `published_at_utc` = corte de D.
-- `src/aem/evaluation/metrics.py`: MAE, RMSE, sMAPE, rMAE, MAE de forma a 15 min, DM con
-  pérdida diaria. `summarize` compara todos los modelos sobre los mismos periodos.
-- `src/aem/evaluation/run_naive.py` + `results/naive/` (tablas, DM, metadatos, gráficos).
+- `src/aem/models/base.py`: `Model` protocol (`fit`, `predict(history, target_utc)`) and
+  `InsufficientHistoryError` (the backtest leaves that day as NaN; any other error aborts).
+- `src/aem/models/naive.py`: `NaiveSimilarDay` (D-7 Mon/Sat/Sun, D-1 otherwise),
+  `NaiveLag(1)` and `NaiveLag(7)`, matching by Madrid clock time (23/25 h days handled).
+- `src/aem/evaluation/backtest.py`: daily walk-forward; history filtered with
+  `available_as_of` and checked with `check_no_leakage` every day; long output with
+  `published_at_utc` = cutoff of D.
+- `src/aem/evaluation/metrics.py`: MAE, RMSE, sMAPE, rMAE, 15-min shape MAE, DM on the
+  daily loss. `summarize` compares all models on the same periods.
+- `src/aem/evaluation/run_naive.py` + `results/naive/` (tables, DM, metadata, charts).
 
-## Qué verifiqué con datos reales
+## What I verified with real data
 
-- OMIE ES: 2.465 días horarios + 427 a 15 min, sin huecos ni NaN; 1 día de 92 y 2 de 100
-  cuartos. Backtest sin previsiones vacías (incluido el 25/10/2026, de 25 h).
-- D-1 bate al día similar en todos los años 2019-2026 (líneas en `docs/decisions.md`).
+- OMIE ES: 2,465 hourly days + 427 at 15 min, no gaps or NaN; 1 day with 92 and 2 with
+  100 quarters. Backtest with no empty forecasts (including 25/10/2026, a 25 h day).
+- D-1 beats the similar day in every year 2019-2026 (lines in `docs/decisions.md`).
 
-## Disponibilidad de los datos (solo Data y Modeling)
+## Data availability (Data and Modeling only)
 
-| Variable | Fuente | Publicada (UTC) | ¿Disponible a las 12:00 CET de D-1? | Test |
+| Variable | Source | Published (UTC) | Available at 12:00 CET on D-1? | Test |
 |---|---|---|---|---|
-| Precio ES de D-1 y anteriores | OMIE | 13:00 Madrid del día previo a su entrega (cota) | sí (D-1 sale en D-2) | `tests/evaluation/test_backtest.py::test_history_stops_at_d_minus_1_and_before_cutoff`, `::test_forecasts_do_not_depend_on_prices_of_d` |
+| ES price of D-1 and earlier | OMIE | 13:00 Madrid on the day before its delivery (bound) | yes (D-1 comes out on D-2) | `tests/evaluation/test_backtest.py::test_history_stops_at_d_minus_1_and_before_cutoff`, `::test_forecasts_do_not_depend_on_prices_of_d` |
 
-## Qué queda / riesgos
+## What is left / risks
 
-- Los gráficos usan `matplotlib`, que no está en `pyproject.toml` (se importa solo al
-  dibujar). Propuesta: extra `viz = ["matplotlib>=3.8"]`, en su propio PR.
-- Siguiente: `models/lear.py` horario solo con precios (asinh, ventanas 56/84/728/1456,
-  validación 2023), comparado con estos ingenuos en el test horario desde 2024.
-- El bucle horario tarda ~50 s (2.900 días); para LEAR con 4 ventanas habrá que vigilar
-  el tiempo en Actions.
+- The charts use `matplotlib`, which is not in `pyproject.toml` (it is only imported when
+  plotting). Proposal: extra `viz = ["matplotlib>=3.8"]`, in its own PR.
+- Next: hourly price-only `models/lear.py` (asinh, windows 56/84/728/1456, 2023
+  validation), compared with these naives on the hourly test from 2024.
+- The hourly loop takes ~50 s (2,900 days); for LEAR with 4 windows the run time on
+  Actions needs watching.
 
-## Pido a otros
+## Requests to others
 
-- **Humano:** añadir el extra `viz` (matplotlib) a `pyproject.toml`.
-- **Data:** si se puede, guardar en el parquet de OMIE la hora real de publicación (o
-  verificarla) para sustituir la cota de las 13:00.
+- **Human:** add the `viz` extra (matplotlib) to `pyproject.toml`.
+- **Data:** if possible, store OMIE's actual publication time in the parquet (or verify
+  it) to replace the 13:00 bound.
 
-## Cómo reproducir
+## How to reproduce
 
 ```bash
 pip install -e ".[dev]" matplotlib
-python -m aem.evaluation.run_naive          # ~1 min, escribe results/naive/{qh,hourly}
+python -m aem.evaluation.run_naive          # ~1 min, writes results/naive/{qh,hourly}
 pytest tests/models tests/evaluation
 ```

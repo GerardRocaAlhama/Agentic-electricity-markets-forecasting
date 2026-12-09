@@ -1,17 +1,17 @@
-"""ESIOS (Red Eléctrica): previsiones de demanda, eólica y solar de España. **Esqueleto.**
+"""ESIOS (Red Eléctrica): demand, wind and solar forecasts for Spain. **Skeleton.**
 
-Pendiente del token personal (se pide gratis por email a REE). Cuando llegue:
+Waiting for the personal token (requested for free by email to REE). When it arrives:
 
-1. Guardarlo como ``ESIOS_API_KEY`` en ``.env`` y en GitHub Secrets.
-2. Verificar con una descarga real los indicadores de ``INDICATORS`` (los ids son
-   candidatos, **no verificados**) y su hora de publicación. ESIOS da un histórico de
-   valores, pero hay que comprobar si guarda la versión que existía a las 12:00 de D-1.
-3. Completar ``parse_indicator`` y los tests en ``tests/data/test_esios.py`` siguiendo
-   ``entsoe.py`` como modelo.
+1. Store it as ``ESIOS_API_KEY`` in ``.env`` and in GitHub Secrets.
+2. Verify with a real download the indicators in ``INDICATORS`` (the ids are candidates,
+   **not verified**) and their publication time. ESIOS returns a history of values, but
+   we must check whether it keeps the version that existed at 12:00 on D-1.
+3. Complete ``parse_indicator`` and the tests in ``tests/data/test_esios.py`` using
+   ``entsoe.py`` as the model.
 
-Por qué interesa aunque ya esté ENTSO-E: ENTSO-E publica la previsión eólica y solar de
-D a las 17:00 de D-1 (después del cierre), así que no sirve para el día D. REE publica
-sus previsiones de D+1 antes en ESIOS.
+Why it matters even though ENTSO-E is already in: ENTSO-E publishes the wind and solar
+forecast for D at 17:00 on D-1 (after gate closure), so it is useless for day D. REE
+publishes its D+1 forecasts earlier on ESIOS.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ import requests
 API_URL = "https://api.esios.ree.es/indicators/{indicator_id}"
 TOKEN_ENV = "ESIOS_API_KEY"
 
-# Candidatos, sin verificar (ver docstring).
+# Candidates, not verified (see docstring).
 INDICATORS: dict[str, int] = {
     "demand_forecast_d1": 460,
     "wind_forecast_d1": 541,
@@ -40,12 +40,12 @@ def _token() -> str:
     try:
         return os.environ[TOKEN_ENV]
     except KeyError:
-        raise MissingTokenError(f"Falta la variable de entorno {TOKEN_ENV}") from None
+        raise MissingTokenError(f"Missing environment variable {TOKEN_ENV}") from None
 
 
 def fetch_indicator(indicator_id: int, start: datetime, end: datetime,
                     session: requests.Session | None = None) -> bytes:
-    """Descarga el JSON crudo de un indicador. El token va en cabecera, nunca en la URL."""
+    """Download the raw JSON of an indicator. The token goes in a header, never in the URL."""
     session = session or requests.Session()
     headers = {
         "Accept": "application/json; application/vnd.esios-api-v1+json",
@@ -56,9 +56,9 @@ def fetch_indicator(indicator_id: int, start: datetime, end: datetime,
     r = session.get(API_URL.format(indicator_id=indicator_id), params=params,
                     headers=headers, timeout=60)
     if r.status_code != 200:
-        raise RuntimeError(f"ESIOS respondió {r.status_code} al indicador {indicator_id}")
+        raise RuntimeError(f"ESIOS returned {r.status_code} for indicator {indicator_id}")
     return r.content
 
 
-def parse_indicator(raw: bytes):  # pragma: no cover - pendiente del token
-    raise NotImplementedError("Pendiente: verificar el formato real cuando llegue el token")
+def parse_indicator(raw: bytes):  # pragma: no cover - waiting for the token
+    raise NotImplementedError("Pending: verify the real format once the token arrives")

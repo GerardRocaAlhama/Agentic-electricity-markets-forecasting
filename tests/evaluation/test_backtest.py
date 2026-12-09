@@ -1,4 +1,4 @@
-"""Tests del backtest: corte de información y ausencia de fugas."""
+"""Backtest tests: information cutoff and absence of leakage."""
 
 from datetime import date, timedelta
 
@@ -18,7 +18,7 @@ MADRID = "Europe/Madrid"
 
 
 def prices_for(days: list[date]) -> pd.DataFrame:
-    """Precios sintéticos a 15 min (mismo generador que ``tests/models/test_naive.py``)."""
+    """Synthetic 15-min prices (same generator as ``tests/models/test_naive.py``)."""
     frames = []
     for d in days:
         start = pd.Timestamp(d, tz=MADRID).tz_convert("UTC")
@@ -34,7 +34,7 @@ def prices_for(days: list[date]) -> pd.DataFrame:
 
 
 class SpyModel:
-    """Guarda lo que ve en cada llamada y predice la media del histórico."""
+    """Records what it sees on each call and predicts the history mean."""
 
     name = "spy"
 
@@ -74,7 +74,7 @@ def test_forecasts_do_not_depend_on_prices_of_d():
     prices = prices_for(DAYS)
     models = default_naive_models() + [SpyModel()]
     base = run_backtest(prices, models, DAYS[8], DAYS[12])
-    # Cambiar precios de D y posteriores no puede cambiar la previsión de D
+    # Changing prices of D and later must not change the forecast for D
     shocked = prices.copy()
     later = shocked["delivery_date"] >= DAYS[12]
     shocked.loc[later, "price_es"] += 10_000
