@@ -1,0 +1,15 @@
+model,vs,dm_stat,p_value,n_days,hac_lags
+lear_prices,naive_similar_day,-9.999747,0.0,1065,7
+lear_load,naive_similar_day,-10.228983,0.0,1065,7
+lgbm,naive_similar_day,-11.229545,0.0,1065,7
+mlp,naive_similar_day,-7.747855,0.0,1065,7
+ensemble,naive_similar_day,-11.447681,0.0,1065,7
+lear_prices,naive_d1,-8.482327,0.0,1065,7
+lear_load,naive_d1,-8.349233,0.0,1065,7
+lgbm,naive_d1,-10.13779,0.0,1065,7
+mlp,naive_d1,-4.986254,0.0,1065,7
+ensemble,naive_d1,-10.25325,0.0,1065,7
+lear_load,lear_prices,-3.344651,0.000412,1065,7
+lgbm,lear_prices,-1.643183,0.050172,1065,7
+mlp,lear_prices,4.516615,0.999997,1065,7
+ensemble,lear_prices,-5.790162,0.0,1065,7

@@ -1,0 +1,3 @@
+model,period,nominal,coverage,mean_width,winkler,n,pinball_mean
+lgbm,all,0.8,0.5702,35.4498,96.4865,43080,6.1816
+lgbm,official_test,0.8,0.5652,32.5914,86.5881,25560,5.592

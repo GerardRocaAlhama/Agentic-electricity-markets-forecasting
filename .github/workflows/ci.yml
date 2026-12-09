@@ -33,6 +33,6 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-      - run: pip install -e ".[dev,lear]"
+      - run: pip install -e ".[dev,lear,gbm]"
       - run: ruff check src tests
       - run: pytest
