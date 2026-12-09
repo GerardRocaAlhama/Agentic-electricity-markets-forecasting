@@ -19,6 +19,9 @@ name: Data pipeline
 on:
   schedule:
     - cron: "17 * * * *"
+    # Extra runs between 11:05 and 11:40 Madrid (09:xx UTC in summer, 10:xx in winter):
+    # ESIOS publishes D+1 at ~10:50, so these catch a copy before the 12:00 gate.
+    - cron: "5,35 9,10 * * *"
   workflow_dispatch:
     inputs:
       mode:

@@ -5,7 +5,8 @@ when the pipeline fails.
 
 ## How it runs
 
-`.github/workflows/data-pipeline.yml` runs **every hour** (minute 17, UTC). Each run:
+`.github/workflows/data-pipeline.yml` runs **every hour** (minute 17, UTC), plus at 11:05
+and 11:35 Madrid to copy ESIOS's D+1 forecast before the 12:00 gate. Each run:
 
 1. **Ingest** (`python -m aem.data.pipeline run`). Asks `aem.data.quality` which datasets
    are behind schedule and downloads only those, always re-downloading the last 7 days so
@@ -77,7 +78,9 @@ it is first published. So the pipeline keeps copies of the D+1 values as it sees
 - `data/processed/esios_forecast_d1_snapshots/`: REE's D+1 demand, wind and solar PV,
   copied every hour from 08:00 to 20:00 Madrid.
 
-Each row has `checked_at_utc` (and, for ESIOS, `published_at_utc` equal to it).
+Each row has `checked_at_utc` (and, for ESIOS, `published_at_utc` equal to it and
+`vintage = observed`; the main `esios_forecast_d1` table is `vintage = latest`, i.e. the
+version ESIOS returns today, which may postdate the gate).
 `aem.data.snapshots.as_of(df, day)` returns the last copy taken before that day's gate,
 which is exactly what a forecaster had at 12:00. The quality check warns when a day has no
 pre-gate copy. History before the snapshots start only has the latest version.

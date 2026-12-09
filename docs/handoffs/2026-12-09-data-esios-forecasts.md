@@ -35,9 +35,13 @@
 
 | Variable | Source | Published (UTC) | Available at 12:00 CET on D-1? | Test |
 |---|---|---|---|---|
-| `demand_mw`, `wind_mw`, `solar_pv_mw` (D+1, hourly, peninsular) | ESIOS 1775/1777/1779 | 11:00 Madrid on D-1 (observed 10:50) | yes | `tests/data/test_esios.py::test_no_leakage_d1_forecast_is_available_before_gate` |
+| `demand_mw`, `wind_mw`, `solar_pv_mw` (D+1, hourly, peninsular) | ESIOS 1775/1777/1779 | rule: 11:00 Madrid on D-1 (seen once at 10:50); `vintage = latest`, may hold post-gate re-runs | first run yes; stored version not verified | `tests/data/test_esios.py::test_no_leakage_d1_forecast_is_available_before_gate` |
 
 ## What is left / risks
+
+- Critic review fixes applied: `as_of` keeps empty `psr_type` groups and only accepts
+  complete copies; `vintage` column (`latest` / `observed`); extra 11:05 and 11:35 Madrid
+  runs. No pre-gate ESIOS copy exists yet (first chance: 2026-12-10 morning).
 
 - `published_at_utc` is a rule (11:00 Madrid on D-1), not observed per day. After a week
   of probe rows, check that `values_updated_at` is always before 11:00 Madrid and that

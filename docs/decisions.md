@@ -150,3 +150,12 @@ One line per decision: date, what, why. Anything unverified is marked "pending".
   `aem.data.snapshots.as_of` picks the last copy before a day's gate. Pre-gate ENTSO-E
   load-forecast copies exist only for the days the probe ran before 12:00 (the late
   GitHub runs missed most of them); from now on the hourly schedule takes up to 5 a day.
+- 2026-12-09 · **Corrects** the ESIOS line above (Critic review of PR 15): the 10:50
+  publication time was seen once, and ESIOS returns only the latest version of each value.
+  `esios_forecast_d1` is therefore marked `vintage = latest` and
+  `published_rule = rule_d-1_11:00_latest_version`: its history (all of it before
+  2026-12-09) may hold re-runs made after the gate, a small and still unmeasured revision
+  risk; the same holds for the ENTSO-E forecast datasets. Copies observed before the gate
+  are `vintage = observed` in the snapshot tables, read with `aem.data.snapshots.as_of`,
+  which only accepts a full day with no empty value. Two extra pipeline runs at 11:05 and
+  11:35 Madrid (cron `5,35 9,10 * * *` UTC) aim to take one such copy every day.

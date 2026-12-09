@@ -65,6 +65,9 @@ def test_wide_dataset_one_column_per_indicator():
     assert wide["demand_mw"].iloc[0] == 25_000 and wide["wind_mw"].iloc[0] == 5_000
     assert set(wide["delivery_date"]) == {date(2026, 12, 9)}
     assert (wide["zone"] == "ES").all()
+    # ESIOS returns the latest version only: the dataset says so (Critic, PR 15).
+    assert (wide["vintage"] == "latest").all()
+    assert (wide["published_rule"] == "rule_d-1_11:00_latest_version").all()
 
 
 def test_published_at_is_11_madrid_on_d_minus_1():

@@ -43,11 +43,32 @@ def test_each_series_uses_its_own_latest_copy():
 
 
 def test_esios_snapshot_frame_is_observed_time():
-    t0 = "2026-12-09T23:00:00Z"
-    long = esios.parse_indicator({"indicator": {"id": 1777, "tiempo": [{"name": "Hora"}],
-        "values": [{"value": 1.0, "datetime_utc": t0, "geo_id": 8741}]}})
+    t = pd.date_range("2026-12-09 23:00", periods=24, freq="h", tz="UTC")
+    long = pd.concat([esios.parse_indicator({"indicator": {
+        "id": ind, "tiempo": [{"name": "Hora"}],
+        "values": [{"value": 1.0, "datetime_utc": x.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    "geo_id": 8741} for x in t]}}) for ind in esios.INDICATORS])
     checked = pd.Timestamp("2026-12-09 10:17", tz="UTC")
     snap = esios.snapshot_frame(long, checked)
     assert (snap["published_at_utc"] == checked).all()
     assert (snap["checked_at_utc"] == checked).all()
-    assert as_of(snap, D)["wind_mw"].tolist() == [1.0]
+    assert (snap["vintage"] == "observed").all()
+    assert as_of(snap, D)["wind_mw"].tolist() == [1.0] * 24
+
+
+def test_missing_psr_type_is_kept_as_a_group():
+    """ENTSO-E load_forecast has psr_type NaN: groupby must not drop it (Critic, PR 15)."""
+    df = snaps(["2026-12-09 08:17", "2026-12-09 10:17"], [1.0, 2.0])
+    df["psr_type"] = None
+    got = as_of(df, D, keys=("dataset", "psr_type"))
+    assert len(got) == 24 and (got["value"] == 2.0).all()
+
+
+def test_incomplete_last_copy_falls_back_to_previous_full_copy():
+    df = snaps(["2026-12-09 08:17", "2026-12-09 10:17"], [1.0, 2.0])
+    partial = df[(df["checked_at_utc"] == df["checked_at_utc"].max())].index[:5]
+    df = df.drop(index=partial)  # the 10:17 copy misses 5 hours
+    got = as_of(df, D, keys=("dataset", "psr_type"))
+    assert len(got) == 24 and (got["value"] == 1.0).all()
+    nan_copy = snaps(["2026-12-09 08:17", "2026-12-09 10:17"], [1.0, float("nan")])
+    assert (as_of(nan_copy, D, keys=("dataset",))["value"] == 1.0).all()

@@ -25,16 +25,20 @@ import pandas as pd
 
 from aem.data.availability import cutoff_utc
 from aem.data.partitioned import MADRID
+from aem.data.quality import day_minutes
 
 
 def as_of(snapshots: pd.DataFrame, delivery_day: date,
-          keys: Sequence[str] = (), time_col: str = "checked_at_utc") -> pd.DataFrame:
-    """Rows for ``delivery_day`` from the last snapshot taken before its gate.
+          keys: Sequence[str] = (), time_col: str = "checked_at_utc",
+          value_cols: Sequence[str] | None = None) -> pd.DataFrame:
+    """Rows for ``delivery_day`` from the last *complete* snapshot taken before its gate.
 
     ``keys`` are the columns that identify a series inside the snapshot table (for
-    ENTSO-E: ``("dataset", "psr_type")``); each series gets its own latest snapshot, so a
-    series that was missing from the last probe still uses its previous copy. Returns an
-    empty frame when no snapshot of that day was taken before the gate.
+    ENTSO-E: ``("dataset", "psr_type")``; ``psr_type`` is empty for most datasets, so
+    empty keys are kept as a group). Each series gets its own latest copy. A copy counts
+    only if it covers the whole Madrid day (23/24/25 hours, DST-aware) with no empty value
+    in ``value_cols`` (default: every float column); otherwise the previous copy is used.
+    Returns an empty frame when no complete copy was taken before the gate.
     """
     if snapshots.empty:
         return snapshots
@@ -42,11 +46,22 @@ def as_of(snapshots: pd.DataFrame, delivery_day: date,
     sel = snapshots[(day == delivery_day) & (snapshots[time_col] < cutoff_utc(delivery_day))]
     if sel.empty:
         return sel
+    if value_cols is None:
+        value_cols = [c for c in sel.columns if pd.api.types.is_float_dtype(sel[c])]
+    need = day_minutes(delivery_day)
     keys = list(keys)
-    last = (sel.groupby(keys)[time_col].transform("max") if keys
-            else pd.Series(sel[time_col].max(), index=sel.index))
-    return sel[sel[time_col] == last].sort_values([*keys, "delivery_start_utc"]) \
-        .reset_index(drop=True)
+    best = []
+    groups = sel.groupby(keys, dropna=False) if keys else [((), sel)]
+    for _, g in groups:
+        for _, copy in sorted(g.groupby(time_col), key=lambda kv: kv[0], reverse=True):
+            full = int(copy["resolution_min"].sum()) == need
+            if full and not copy[list(value_cols)].isna().any().any():
+                best.append(copy)
+                break
+    if not best:
+        return sel.iloc[0:0]
+    return (pd.concat(best).sort_values([*keys, "delivery_start_utc"])
+            .reset_index(drop=True))
 
 
 def days_with_snapshot(snapshots: pd.DataFrame, time_col: str = "checked_at_utc"

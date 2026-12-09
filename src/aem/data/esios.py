@@ -8,8 +8,12 @@ Indicators (verified 2026-12-09 with real downloads, see ``docs/decisions.md``):
 
 * 1775 ``Previsión diaria D+1 demanda``, 1777 ``... D+1 eólica``, 1779 ``... D+1
   fotovoltaica``: hourly, peninsular (geo 8741 ``Península``), MW. ``values_updated_at``
-  was 10:50 Madrid on D-1 and the response already covered all of D+1. These are the
-  day-ahead runs, so the values stored for D are the ones made on D-1.
+  was 10:50 Madrid on D-1 (seen once, 2026-12-09) and the response already covered all
+  of D+1. ESIOS only returns the **latest version** of each value: if REE re-ran a
+  day's forecast after the gate, the history holds the re-run. So ``esios_forecast_d1``
+  is marked ``vintage = "latest"`` and ``published_rule = "rule_d-1_11:00_latest_version"``;
+  the history before 2026-12-09 carries a small, unmeasured revision risk. What really
+  existed at the gate is in the snapshots (``vintage = "observed"``), see below.
 * Every hourly probe also keeps the D+1 values it saw (``esios_forecast_d1_snapshots``),
   so backtests can use what existed before the gate instead of the latest version.
 * 460 / 541 / 542 (15-minute demand, wind and solar forecasts) are *rolling*: they are
@@ -72,11 +76,14 @@ INDICATORS: dict[int, str] = {
 }
 PENINSULA_GEO = 8741
 PUBLISHED_LOCAL = (11, 0)  # observed 10:50 Madrid on D-1, plus a margin
-PUBLISHED_RULE = "esios_d1_observed_10:50_plus_margin_11:00"
+PUBLISHED_RULE = "rule_d-1_11:00_latest_version"
+# "latest": the value ESIOS returns today, which may be a re-run made after the gate.
+# "observed": a copy taken by the probe at checked_at_utc (see snapshot_frame).
+VINTAGE_LATEST, VINTAGE_OBSERVED = "latest", "observed"
 RESOLUTIONS = {"Hora": 60, "Quince minutos": 15, "Cinco minutos": 5, "Diez minutos": 10}
 
 COLUMNS = ["delivery_start_utc", "delivery_end_utc", "delivery_date", "resolution_min",
-           "zone", *INDICATORS.values(), "published_at_utc", "published_rule"]
+           "zone", *INDICATORS.values(), "published_at_utc", "published_rule", "vintage"]
 UNIQUE = ("zone", "delivery_start_utc", "resolution_min")
 
 
@@ -226,6 +233,7 @@ def to_dataset(long: pd.DataFrame) -> pd.DataFrame:
     wide["zone"] = "ES"
     wide["published_at_utc"] = published_at(wide["delivery_date"])
     wide["published_rule"] = PUBLISHED_RULE
+    wide["vintage"] = VINTAGE_LATEST
     wide["resolution_min"] = wide["resolution_min"].astype(int)
     return wide[COLUMNS].sort_values("delivery_start_utc").reset_index(drop=True)
 
@@ -325,6 +333,7 @@ def snapshot_frame(long: pd.DataFrame, checked: pd.Timestamp) -> pd.DataFrame:
     wide.insert(0, "checked_at_utc", checked)
     wide["published_at_utc"] = checked
     wide["published_rule"] = "observed_at_probe"
+    wide["vintage"] = VINTAGE_OBSERVED
     return wide
 
 
