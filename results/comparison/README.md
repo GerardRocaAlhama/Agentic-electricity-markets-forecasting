@@ -24,6 +24,14 @@ commit `959e3e5`; later commits only renamed `models/intrahour.py` to
   each quarter's deviation from its hourly mean. Diebold-Mariano (DM) on daily MAE with
   Newey-West variance (7 lags), one-sided: a negative statistic favours the model.
 
+> **Caveat on the load forecast (found by the Data thread on 2026-12-09).** ENTSO-E only
+> returns the last version of the load forecast, and the probe saw it revised after first
+> publication. The historical values used here may therefore include revisions made after
+> the 12:00 cutoff, so the gains of the load-based models (`lear_load`, `lgbm`, `mlp`,
+> `ensemble`) over `lear_prices` are **provisional** until the probe snapshots measure how
+> big those revisions are. `lear_prices` and the naive models are not affected, and live
+> forecasts only use what was stored before the cutoff.
+
 ## The models
 
 | Name | What it is | Inputs | Retraining |

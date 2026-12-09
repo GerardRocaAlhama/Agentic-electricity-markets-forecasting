@@ -131,3 +131,9 @@ One line per decision: date, what, why. Anything unverified is marked "pending".
   days (inputs rebuilt daily); LEAR variants stay on daily recalibration. `lgbm` predicts
   quantiles 0.1/0.5/0.9 and its point forecast is the median. The `ensemble` is the median
   of `lear_load`, `lgbm` and `mlp`, chosen a priori.
+- 2026-12-09 · Modeling: following the Data finding above (the stored ENTSO-E load forecast
+  is the last version and can include revisions made after the 12:00 cutoff), the backtest
+  gains of `lear_load`, `lgbm`, `mlp` and `ensemble` over `lear_prices` are **provisional**:
+  part of them could come from those revisions. Live forecasts are not affected (they only
+  see what is in the parquet at run time). To be re-measured once the probe snapshots give
+  the size of the revisions; `lear_prices` (rMAE 0.715) is unaffected.
