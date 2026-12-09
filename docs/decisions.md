@@ -103,3 +103,7 @@ Una línea por decisión: fecha, qué, por qué. Lo no verificado va como "pendi
   model and day, and scored after every OMIE ingest. rMAE is computed pairwise against
   `naive_similar_day` (periods both forecast), so adding a model never changes the others'
   scores. Nothing is back-filled: the live scoreboard starts on 2026-12-10.
+- 2026-12-09 · **Corrects** the line above: the live forecast runs at 07:17 UTC with retries
+  at 08:17 and 08:47 (GitHub delays `:00` crons the most). If a model cannot forecast, the
+  job runs the OMIE update itself and retries. The clock is checked again before each file
+  is written, and `ci.yml` fails any PR or push that modifies a stored forecast.

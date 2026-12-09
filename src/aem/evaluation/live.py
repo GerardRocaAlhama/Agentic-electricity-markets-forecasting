@@ -30,6 +30,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -105,7 +106,6 @@ def make_forecasts(
     models: list[Model],
     day: date,
     issued_at: pd.Timestamp,
-    price_col: str = "price_es",
     code_commit: str = "unknown",
     run_id: str = "local",
 ) -> tuple[dict[str, pd.DataFrame], dict[str, str]]:
@@ -160,11 +160,16 @@ def run_forecast(
     day: date,
     issued_at: pd.Timestamp,
     root: Path = LIVE_DIR,
-    price_col: str = "price_es",
     code_commit: str = "unknown",
     run_id: str = "local",
+    clock: Callable[[], pd.Timestamp] | None = None,
 ) -> ForecastRun:
-    """Forecast ``day`` with the models that have no stored forecast yet and store them."""
+    """Forecast ``day`` with the models that have no stored forecast yet and store them.
+
+    ``clock`` (default: the real UTC time) is checked again right before each file is
+    written: a forecast that finishes after the gate closure is reported, not stored.
+    """
+    clock = clock or (lambda: pd.Timestamp(datetime.now(UTC)))
     run = ForecastRun(day=day)
     pending = []
     for model in models:
@@ -174,9 +179,12 @@ def run_forecast(
             pending.append(model)
     if not pending:
         return run
-    frames, run.failed = make_forecasts(prices, pending, day, issued_at, price_col,
-                                        code_commit, run_id)
+    frames, run.failed = make_forecasts(prices, pending, day, issued_at, code_commit, run_id)
+    cut = cutoff_utc(day)
     for name, frame in frames.items():
+        if clock() >= cut:
+            run.failed[name] = f"finished after gate closure {cut}, not stored"
+            continue
         write_once(frame, forecast_path(root, day, name))
         run.written.append(name)
     return run
@@ -191,9 +199,18 @@ def load_live_forecasts(root: Path = LIVE_DIR) -> pd.DataFrame:
 
 
 def _git_commit() -> str:
+    """HEAD commit, with ``-dirty`` if the working tree has uncommitted changes."""
+    import subprocess
+
     from aem.evaluation.run_naive import _git_commit as commit
 
-    return commit()
+    sha = commit()
+    try:
+        status = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"],
+                                capture_output=True, text=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return sha
+    return f"{sha}-dirty" if status.strip() else sha
 
 
 def _cmd_forecast(args: argparse.Namespace, config: dict) -> int:
@@ -205,7 +222,7 @@ def _cmd_forecast(args: argparse.Namespace, config: dict) -> int:
     run_id = os.environ.get("GITHUB_RUN_ID", "local")
     try:
         run = run_forecast(load_prices(config), live_models(target), day, now, args.root,
-                           target, _git_commit(), run_id)
+                           _git_commit(), run_id)
     except LateForecastError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2

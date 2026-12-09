@@ -110,11 +110,12 @@ def test_run_forecast_stores_each_model_once(tmp_path):
     prices = with_price_publication(prices_for(span(date(2026, 11, 20), 20)))
     models = [NaiveSimilarDay(), NaiveLag(1)]
     issued = cutoff_utc(day) - pd.Timedelta(hours=3)
-    first = run_forecast(prices, models, day, issued, tmp_path)
+    first = run_forecast(prices, models, day, issued, tmp_path, clock=lambda: issued)
     assert first.written == ["naive_similar_day", "naive_d1"] and not first.failed
     before = pd.read_parquet(forecast_path(tmp_path, day, "naive_d1"))
 
-    second = run_forecast(prices, models, day, issued + pd.Timedelta(hours=1), tmp_path)
+    later = issued + pd.Timedelta(hours=1)
+    second = run_forecast(prices, models, day, later, tmp_path, clock=lambda: later)
     assert second.written == [] and second.skipped_existing == ["naive_similar_day", "naive_d1"]
     pd.testing.assert_frame_equal(before, pd.read_parquet(forecast_path(tmp_path, day,
                                                                         "naive_d1")))
@@ -123,13 +124,24 @@ def test_run_forecast_stores_each_model_once(tmp_path):
     assert (stored["issued_at_utc"] < stored["cutoff_utc"]).all()
 
 
+def test_forecast_finishing_after_gate_closure_is_not_stored(tmp_path):
+    day = date(2026, 12, 10)
+    prices = with_price_publication(prices_for(span(date(2026, 11, 20), 20)))
+    cut = cutoff_utc(day)
+    run = run_forecast(prices, [NaiveLag(1)], day, cut - pd.Timedelta(seconds=10), tmp_path,
+                       clock=lambda: cut + pd.Timedelta(seconds=1))
+    assert run.written == [] and "naive_d1" in run.failed
+    assert not forecast_path(tmp_path, day, "naive_d1").exists()
+
+
 def test_missing_history_is_reported_not_written(tmp_path):
     day = date(2026, 12, 10)
     # D-1 (9 Dec) missing: naive_d1 cannot forecast.
     days = [d for d in span(date(2026, 11, 20), 20) if d != date(2026, 12, 9)]
     prices = with_price_publication(prices_for(days))
-    run = run_forecast(prices, [NaiveLag(1), NaiveLag(7)], day,
-                       cutoff_utc(day) - pd.Timedelta(hours=1), tmp_path)
+    issued = cutoff_utc(day) - pd.Timedelta(hours=1)
+    run = run_forecast(prices, [NaiveLag(1), NaiveLag(7)], day, issued, tmp_path,
+                       clock=lambda: issued)
     assert run.written == ["naive_d7"]
     assert "naive_d1" in run.failed
     assert not forecast_path(tmp_path, day, "naive_d1").exists()
@@ -139,8 +151,9 @@ def test_scoreboard_rmae_against_reference(tmp_path):
     days = span(date(2026, 11, 1), 30)
     prices = with_price_publication(prices_for(days))
     for d in days[8:]:
-        run_forecast(prices, [NaiveSimilarDay(), NaiveLag(1), NaiveLag(7)], d,
-                     cutoff_utc(d) - pd.Timedelta(hours=2), tmp_path)
+        issued = cutoff_utc(d) - pd.Timedelta(hours=2)
+        run_forecast(prices, [NaiveSimilarDay(), NaiveLag(1), NaiveLag(7)], d, issued,
+                     tmp_path, clock=lambda issued=issued: issued)
     scored = scored_forecasts(load_live_forecasts(tmp_path), prices)
     board = scoreboard(scored)
     allw = board[board["window"] == "all"].set_index("model")

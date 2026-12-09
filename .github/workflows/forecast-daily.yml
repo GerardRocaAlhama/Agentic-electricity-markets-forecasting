@@ -2,17 +2,20 @@ name: Daily forecast and scoreboard
 
 # Live forecast of the OMIE Spain day-ahead price for tomorrow (Madrid), made BEFORE the
 # auction gate closure (12:00 Madrid on D-1 = 11:00 UTC in winter, 10:00 UTC in summer).
-# - 08:00 UTC: forecast tomorrow with every model in src/aem/models/registry.py.
+# - 07:17 UTC: forecast tomorrow with every model in src/aem/models/registry.py.
 #   Uses the prices of today, which OMIE published yesterday ~13:00 and the OMIE ingest
-#   stored yesterday afternoon.
-# - 09:00 UTC: retry. Only models without a stored forecast run; anything after the gate
-#   closure is refused by the code, so a delayed run can never store a late forecast.
+#   stored yesterday afternoon. If a model cannot forecast (today's prices missing), the
+#   job runs the OMIE update itself and tries again.
+# - 08:17 and 08:47 UTC: retries (off the busy :00 minute, which GitHub delays most).
+#   Only models without a stored forecast run; anything after the gate closure is refused
+#   by the code, so a delayed run can never store a late forecast.
 # - After every OMIE ingest: rescore, because the prices of tomorrow just came out.
 # Stored forecasts are write-once: the job fails if a commit would change one.
 on:
   schedule:
-    - cron: "0 8 * * *"
-    - cron: "0 9 * * *"
+    - cron: "17 7 * * *"
+    - cron: "17 8 * * *"
+    - cron: "47 8 * * *"
   workflow_run:
     workflows: ["OMIE daily ingest"]
     types: [completed]
@@ -48,9 +51,17 @@ jobs:
       - name: Forecast tomorrow
         id: forecast
         if: github.event_name == 'schedule' || inputs.mode == 'forecast'
-        # Exit code 1 = some model could not forecast (e.g. yesterday's prices missing):
-        # store the rest, flag the run, and let the 09:00 retry try again.
+        # Exit code 1 = some model could not forecast (e.g. today's prices missing).
+        # The models that could are already stored.
         run: python -m aem.evaluation.live forecast
+        continue-on-error: true
+
+      - name: Refresh OMIE prices and retry the missing models
+        id: retry
+        if: steps.forecast.outcome == 'failure'
+        run: |
+          python -m aem.data.omie update --days 7
+          python -m aem.evaluation.live forecast
         continue-on-error: true
 
       - name: Score stored forecasts and write the scoreboard
@@ -65,11 +76,11 @@ jobs:
             exit 1
           fi
 
-      - name: Commit forecasts and scoreboard
+      - name: Commit forecasts, scoreboard and any refreshed prices
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add results/live/
+          git add results/live/ data/processed/
           if git diff --cached --quiet; then
             echo "No changes"
           else
@@ -83,7 +94,7 @@ jobs:
           fi
 
       - name: Flag a forecast that failed
-        if: steps.forecast.outcome == 'failure'
+        if: steps.forecast.outcome == 'failure' && steps.retry.outcome != 'success'
         run: |
           echo "::error::At least one model could not forecast tomorrow. See the Forecast step."
           exit 1

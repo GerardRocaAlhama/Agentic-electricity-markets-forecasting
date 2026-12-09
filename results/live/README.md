@@ -34,6 +34,12 @@ by hand).
 - Each model is compared with the reference on the periods both forecast, so adding a
   model does not change the scores of the others.
 
+- CI (`ci.yml`) fails any PR or push to `main` that modifies, deletes or renames a stored
+  forecast, so write-once holds for every route into `main`, not only the daily job.
+
 The first forecast (delivery day 2026-12-10) was made by hand from the development branch
-at 09:52 UTC on 2026-12-09 (gate closure 11:00 UTC), before the workflow existed;
-its `run_id` is `local`.
+at 09:52 UTC on 2026-12-09 (gate closure 11:00 UTC), before the scheduled job existed: its
+`run_id` is `local` and its `code_commit` predates the runner (it ran from an uncommitted
+tree; runs now record `-dirty`). The independent proof that it was made in advance is
+commit `d85297f`, pushed at 09:52 UTC, and the creation time of PR #10 (09:56 UTC). That
+PR is merged with a merge commit, not squashed, so the commit stays in `main`'s history.
