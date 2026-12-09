@@ -1,27 +1,27 @@
-"""Previsión meteorológica histórica de Open-Meteo (API Previous Runs, sin token).
+"""Historical weather forecasts from Open-Meteo (Previous Runs API, no token).
 
-Por qué esta API y no otra:
+Why this API and not another:
 
-* La API de archivo (reanálisis ERA5) y la Historical Forecast API dan valores que no
-  existían a las 12:00 de D-1 (reanálisis = datos reales; la histórica une las primeras
-  horas de cada pasada). Usarlas en el backtest sería una fuga.
-* La API Previous Runs guarda, para cada hora válida, el valor que se predijo ``N`` días
-  antes (``<variable>_previous_dayN``: "predicted 24 hours before valid time" para N=1,
-  48 h para N=2…). La mayoría de modelos están archivados desde enero de 2024.
+* The archive API (ERA5 reanalysis) and the Historical Forecast API return values that
+  did not exist at 12:00 on D-1 (reanalysis = actuals; the historical one stitches the
+  first hours of each run). Using them in the backtest would be leakage.
+* The Previous Runs API stores, for each valid hour, the value that was forecast ``N``
+  days earlier (``<variable>_previous_dayN``: "predicted 24 hours before valid time" for
+  N=1, 48 h for N=2…). Most models are archived since January 2024.
 
-Hora de publicación (cota superior): la pasada que da ``previous_dayN`` para la hora
-``t`` se inició como muy tarde en ``t - 24·N h``, y el modelo tarda ``MODEL_DELAY_H``
-horas en estar disponible. Como cada fila lleva también la radiación de la marca ``t+1 h``
-(ver abajo), ``published_at_utc = t + 1 h - 24·N h + MODEL_DELAY_H``.
-Con N=2 toda la hora del día D queda antes del cierre de D-1; con N=1 solo las primeras
-horas del día. Pendiente de verificar con datos reales (ver ``docs/decisions.md``).
+Publication time (upper bound): the run that gives ``previous_dayN`` for hour ``t``
+started at the latest at ``t - 24·N h``, and the model takes ``MODEL_DELAY_H`` hours to
+become available. Since each row also carries the radiation of timestamp ``t+1 h`` (see
+below), ``published_at_utc = t + 1 h - 24·N h + MODEL_DELAY_H``.
+With N=2 every hour of day D falls before the D-1 gate closure; with N=1 only the first
+hours of the day. Still to be verified with real data (see ``docs/decisions.md``).
 
-Convención temporal: ``delivery_start_utc`` = ``t`` es el inicio de la hora de entrega.
-Temperatura, viento y nubosidad son los instantáneos de Open-Meteo en ``t``. Open-Meteo da
-``shortwave_radiation`` como media de la hora **anterior** a su marca, así que la fila ``t``
-guarda la de la marca ``t+1 h``: la media de ``[t, t+1 h)``, alineada con la entrega.
-Por eso cada descarga pide un día más del tramo (la última hora necesita la marca
-siguiente) y los tramos se solapan.
+Time convention: ``delivery_start_utc`` = ``t`` is the start of the delivery hour.
+Temperature, wind and cloud cover are Open-Meteo's instantaneous values at ``t``.
+Open-Meteo gives ``shortwave_radiation`` as the mean of the hour **before** its
+timestamp, so row ``t`` stores the value of timestamp ``t+1 h``: the mean over
+``[t, t+1 h)``, aligned with delivery. That is why each download asks for one extra day
+(the last hour needs the next timestamp) and the chunks overlap.
 """
 
 from __future__ import annotations
@@ -48,14 +48,14 @@ HEADERS = {"User-Agent": "aem-research/0.1 (+python-requests)"}
 ROOT = Path(__file__).resolve().parents[3]
 CONFIG = ROOT / "configs" / "es.yaml"
 RAW_DIR = ROOT / "data" / "raw" / "meteo"
-PROCESSED = ROOT / "data" / "processed" / "meteo_forecast"  # un parquet por mes
+PROCESSED = ROOT / "data" / "processed" / "meteo_forecast"  # one parquet per month
 
 VARIABLES = ("temperature_2m", "wind_speed_100m", "shortwave_radiation", "cloud_cover")
 UNITS = {"temperature_2m": "°C", "wind_speed_100m": "m/s", "shortwave_radiation": "W/m²",
          "cloud_cover": "%"}
 LEAD_DAYS = (1, 2)
 MODEL = "ecmwf_ifs025"
-MODEL_DELAY_H = 10  # pasada disponible como muy tarde 10 h después de su inicio
+MODEL_DELAY_H = 10  # run available at the latest 10 h after it starts
 ARCHIVE_START = date(2024, 1, 1)
 
 COLUMNS = ["delivery_start_utc", "location", "lead_days", *VARIABLES, "model",
@@ -63,13 +63,13 @@ COLUMNS = ["delivery_start_utc", "location", "lead_days", *VARIABLES, "model",
 
 
 def load_locations(config: Path = CONFIG) -> dict[str, tuple[float, float]]:
-    """Puntos de ``sources.meteo.locations`` en la config de la zona."""
+    """Points from ``sources.meteo.locations`` in the zone config."""
     cfg = yaml.safe_load(config.read_text())
     locs = cfg["sources"]["meteo"]["locations"]
     return {name: (float(v["lat"]), float(v["lon"])) for name, v in locs.items()}
 
 
-# ---------------------------------------------------------------------- descarga
+# ---------------------------------------------------------------------- download
 
 
 def request_params(locations: dict[str, tuple[float, float]], start: date, end: date,
@@ -92,28 +92,28 @@ def raw_path(start: date, end: date) -> Path:
 
 
 def download(start: date, end: date, session: requests.Session, retries: int = 4) -> Path:
-    """Descarga un tramo de fechas (todas las ubicaciones) y guarda el JSON sin tocar."""
+    """Download a date range (all locations) and store the JSON untouched."""
     locations = load_locations()
-    # un día más: la radiación de la última hora sale de la marca siguiente
+    # one extra day: the last hour's radiation comes from the next timestamp
     params = request_params(locations, start, end + timedelta(days=1))
     for attempt in range(1, retries + 1):
         try:
             r = session.get(API_URL, params=params, headers=HEADERS, timeout=120)
         except requests.RequestException as exc:
-            log.warning("Error de red (%s), intento %d", type(exc).__name__, attempt)
+            log.warning("Network error (%s), attempt %d", type(exc).__name__, attempt)
             time.sleep(2**attempt)
             continue
         if r.status_code == 429 or r.status_code >= 500:
             time.sleep(10 * attempt)
             continue
         if r.status_code != 200:
-            raise RuntimeError(f"Open-Meteo respondió {r.status_code}: {r.text[:300]}")
+            raise RuntimeError(f"Open-Meteo returned {r.status_code}: {r.text[:300]}")
         payload = {"locations": list(locations), "response": r.json()}
         path = raw_path(start, end)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(payload))
         return path
-    raise RuntimeError(f"Open-Meteo no respondió tras {retries} intentos ({start}–{end})")
+    raise RuntimeError(f"Open-Meteo did not respond after {retries} attempts ({start}–{end})")
 
 
 def _chunks(start: date, end: date, days: int = 31) -> Iterable[tuple[date, date]]:
@@ -128,28 +128,28 @@ def download_range(start: date, end: date) -> None:
     session = requests.Session()
     for s, e in _chunks(start, end):
         download(s, e, session)
-        time.sleep(1.0)  # API gratuita: pocas peticiones y espaciadas
+        time.sleep(1.0)  # free API: few, well-spaced requests
 
 
-# ------------------------------------------------------------------------ parseo
+# ----------------------------------------------------------------------- parsing
 
 
 def parse_response(payload: dict, model: str = MODEL) -> pd.DataFrame:
-    """JSON guardado por ``download`` → DataFrame (una fila por hora, punto y antelación).
+    """JSON stored by ``download`` → DataFrame (one row per hour, point and lead time).
 
-    Función pura. ``payload`` lleva ``locations`` (nombres en el orden pedido) y
-    ``response`` (un objeto o una lista, una entrada por punto).
+    Pure function. ``payload`` holds ``locations`` (names in the requested order) and
+    ``response`` (an object or a list, one entry per point).
     """
     resp = payload["response"]
     resp = resp if isinstance(resp, list) else [resp]
     names = payload["locations"]
     if len(resp) != len(names):
-        raise ValueError(f"{len(resp)} respuestas para {len(names)} ubicaciones")
+        raise ValueError(f"{len(resp)} responses for {len(names)} locations")
     frames = []
     for name, item in zip(names, resp, strict=True):
         hourly = item["hourly"]
         if item.get("utc_offset_seconds", 0) != 0:
-            raise ValueError("La respuesta no está en UTC (timezone=GMT)")
+            raise ValueError("The response is not in UTC (timezone=GMT)")
         times = pd.to_datetime(hourly["time"]).tz_localize("UTC")
         for n in LEAD_DAYS:
             df = pd.DataFrame({"delivery_start_utc": times, "location": name, "lead_days": n})
@@ -168,10 +168,10 @@ def parse_response(payload: dict, model: str = MODEL) -> pd.DataFrame:
 
 
 def _align_hour_ending(times: pd.Series, values: pd.Series) -> pd.Series:
-    """Media de la hora anterior a cada marca → media de la hora que empieza en cada fila.
+    """Mean of the hour before each timestamp → mean of the hour starting at each row.
 
-    El valor de la fila ``t`` pasa a ser el de la marca ``t+1 h``; si esa marca no está
-    (fin del tramo o hueco), queda vacío.
+    Row ``t`` takes the value of timestamp ``t+1 h``; if that timestamp is missing (end
+    of the range or a gap), it is left empty.
     """
     nxt = values.shift(-1)
     contiguous = (times.shift(-1) - times) == pd.Timedelta(hours=1)
@@ -179,12 +179,12 @@ def _align_hour_ending(times: pd.Series, values: pd.Series) -> pd.Series:
 
 
 def published_at(start: pd.Series, lead_days: pd.Series) -> pd.Series:
-    """Cota superior de la hora de publicación (ver docstring del módulo)."""
+    """Upper bound on the publication time (see the module docstring)."""
     return (start + pd.Timedelta(hours=1 + MODEL_DELAY_H)
             - pd.to_timedelta(24 * lead_days, unit="h"))
 
 
-# --------------------------------------------------------------------- procesado
+# -------------------------------------------------------------------- processing
 
 
 UNIQUE = ("location", "lead_days", "model", "delivery_start_utc")
@@ -194,9 +194,9 @@ def build_processed(raw_dir: Path = RAW_DIR) -> pd.DataFrame:
     for f in sorted(raw_dir.rglob("previous_runs_*.json")):
         written = upsert(PROCESSED, parse_response(json.loads(f.read_text())), UNIQUE)
         if written:
-            log.info("meteo: actualizado %s", ", ".join(written))
+            log.info("meteo: updated %s", ", ".join(written))
     df = read_dataset(PROCESSED)
-    log.info("Guardado %s (%d filas, %s a %s)", PROCESSED.name, len(df),
+    log.info("Saved %s (%d rows, %s to %s)", PROCESSED.name, len(df),
              df["delivery_start_utc"].min(), df["delivery_start_utc"].max())
     return df
 
@@ -208,10 +208,10 @@ def check_quality(df: pd.DataFrame) -> list[str]:
                              freq="h")
         missing = len(full) - g["delivery_start_utc"].nunique()
         if missing:
-            issues.append(f"{loc} día-{n}: faltan {missing} horas")
+            issues.append(f"{loc} day-{n}: {missing} hours missing")
         n_nan = int(g[list(VARIABLES)].isna().sum().sum())
         if n_nan:
-            issues.append(f"{loc} día-{n}: {n_nan} valores vacíos")
+            issues.append(f"{loc} day-{n}: {n_nan} empty values")
     return issues
 
 
@@ -222,15 +222,15 @@ def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     p = argparse.ArgumentParser(prog="aem-meteo", description=__doc__.splitlines()[0])
     sub = p.add_subparsers(dest="cmd", required=True)
-    b = sub.add_parser("backfill", help="descarga el histórico disponible")
+    b = sub.add_parser("backfill", help="download the available history")
     b.add_argument("--start", default=ARCHIVE_START.isoformat())
-    b.add_argument("--end", default=None, help="por defecto, pasado mañana")
-    u = sub.add_parser("update", help="últimos N días + los dos próximos")
+    b.add_argument("--end", default=None, help="defaults to the day after tomorrow")
+    u = sub.add_parser("update", help="last N days + the next two")
     u.add_argument("--days", type=int, default=7)
-    sub.add_parser("rebuild", help="regenera el parquet desde data/raw")
+    sub.add_parser("rebuild", help="rebuild the parquet from data/raw")
     a = p.parse_args(argv)
 
-    # previous_day2 de mañana y pasado ya existe hoy: lo pedimos para operar en vivo.
+    # previous_day2 for tomorrow and the day after already exists today: fetch it for live use.
     horizon = date.today() + timedelta(days=2)
     if a.cmd == "backfill":
         end = date.fromisoformat(a.end) if a.end else horizon
@@ -239,7 +239,7 @@ def main(argv: list[str] | None = None) -> None:
         download_range(date.today() - timedelta(days=a.days), horizon)
     df = build_processed()
     for msg in check_quality(df):
-        log.warning("Calidad: %s", msg)
+        log.warning("Quality: %s", msg)
 
 
 if __name__ == "__main__":

@@ -1,14 +1,14 @@
-"""Matriz diaria de precios (día local × 24 horas) y retardos para LEAR.
+"""Daily price matrix (local day × 24 hours) and lags for LEAR.
 
-LEAR trabaja con días de 24 horas. Los días de cambio de hora se normalizan **usando solo
-datos del propio día**, así que no se cuela información de otro día:
+LEAR works with 24-hour days. DST-change days are normalised **using only data from the
+day itself**, so no information leaks in from another day:
 
-- Día de 23 h (falta la hora local 02): se rellena con la media de las horas 01 y 03.
-- Día de 25 h (la hora local 02 aparece dos veces): se usa la media de las dos.
-- Datos a 15 min: cada hora local es la media de sus cuartos.
+- 23 h day (local hour 02 missing): filled with the mean of hours 01 and 03.
+- 25 h day (local hour 02 appears twice): the mean of the two is used.
+- 15-min data: each local hour is the mean of its quarters.
 
-``to_target_slots`` hace el camino inverso: reparte las 24 previsiones horarias en los
-periodos reales del día objetivo (92/96/100 cuartos o 23/24/25 horas).
+``to_target_slots`` goes the other way: it spreads the 24 hourly forecasts over the
+actual periods of the target day (92/96/100 quarters or 23/24/25 hours).
 """
 
 from __future__ import annotations
@@ -20,15 +20,15 @@ import pandas as pd
 
 MADRID = "Europe/Madrid"
 HOURS = list(range(24))
-#: Retardos en días que usa LEAR (Lago et al., 2021).
+#: Lags in days used by LEAR (Lago et al., 2021).
 PRICE_LAGS = (1, 2, 3, 7)
 
 
 def daily_matrix(history: pd.DataFrame, price_col: str = "price_es") -> pd.DataFrame:
-    """Precios por día local (filas, ``date``) y hora local 0-23 (columnas).
+    """Prices by local day (rows, ``date``) and local hour 0-23 (columns).
 
-    Los días incompletos (alguna hora sin dato tras normalizar el cambio de hora) se
-    descartan: mejor perder una muestra de entrenamiento que inventar precios.
+    Incomplete days (some hour without data after normalising the DST change) are
+    dropped: better to lose a training sample than to invent prices.
     """
     if history.empty:
         return pd.DataFrame(columns=HOURS, dtype=float)
@@ -37,10 +37,10 @@ def daily_matrix(history: pd.DataFrame, price_col: str = "price_es") -> pd.DataF
         {"day": local.dt.date.to_numpy(), "hour": local.dt.hour.to_numpy(),
          "price": history[price_col].to_numpy(dtype=float)}
     )
-    # media por hora local: cubre cuartos y la hora repetida del día de 25 h
+    # mean per local hour: covers quarters and the repeated hour of the 25 h day
     mat = frame.pivot_table(index="day", columns="hour", values="price", aggfunc="mean")
     mat = mat.reindex(columns=HOURS)
-    # hueco del día de 23 h: media de las horas vecinas del mismo día
+    # gap of the 23 h day: mean of the neighbouring hours of the same day
     gap = mat[2].isna() & mat[1].notna() & mat[3].notna()
     mat.loc[gap, 2] = (mat.loc[gap, 1] + mat.loc[gap, 3]) / 2
     mat = mat.dropna()
@@ -52,13 +52,13 @@ def daily_matrix(history: pd.DataFrame, price_col: str = "price_es") -> pd.DataF
 def lagged_inputs(
     mat: pd.DataFrame, day: date, lags: tuple[int, ...] = PRICE_LAGS
 ) -> np.ndarray | None:
-    """Vector de entradas de precios para predecir ``day``: 24 horas de cada retardo.
+    """Price input vector to forecast ``day``: 24 hours of each lag.
 
-    Devuelve ``None`` si falta algún día retardado. Solo lee filas ``day - lag`` con
-    ``lag >= 1``: nunca el propio día.
+    Returns ``None`` if any lagged day is missing. Only reads rows ``day - lag`` with
+    ``lag >= 1``: never the day itself.
     """
     if min(lags) < 1:
-        raise ValueError("Los retardos deben ser >= 1 día")
+        raise ValueError("Lags must be >= 1 day")
     rows = []
     for lag in lags:
         key = day - timedelta(days=lag)
@@ -69,13 +69,13 @@ def lagged_inputs(
 
 
 def weekday_dummies(day: date) -> np.ndarray:
-    """7 variables 0/1 del día de la semana (lunes = 0)."""
+    """7 day-of-week 0/1 variables (Monday = 0)."""
     out = np.zeros(7)
     out[day.weekday()] = 1.0
     return out
 
 
 def to_target_slots(hourly_forecast: np.ndarray, target_utc: pd.DatetimeIndex) -> pd.Series:
-    """Reparte 24 previsiones por hora local en los periodos reales del día objetivo."""
+    """Spread 24 forecasts per local hour over the actual periods of the target day."""
     hours = target_utc.tz_convert(MADRID).hour
     return pd.Series(np.asarray(hourly_forecast, dtype=float)[hours], index=target_utc)

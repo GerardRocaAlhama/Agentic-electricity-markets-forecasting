@@ -1,4 +1,4 @@
-"""Tests del hook que bloquea comandos que mostrarían secretos."""
+"""Tests for the hook that blocks commands that would reveal secrets."""
 
 from __future__ import annotations
 

@@ -1,27 +1,27 @@
-# Configuración de la zona España (OMIE / MIBEL)
+# Configuration for the Spain zone (OMIE / MIBEL)
 zone: ES
-timezone: Europe/Madrid          # solo para mostrar; todo se guarda en UTC
-history_start: "2019-01-01"      # incluye la crisis de 2022
-qh_start: "2025-10-01"           # primer día del day-ahead a 15 minutos
+timezone: Europe/Madrid          # display only; everything is stored in UTC
+history_start: "2019-01-01"      # includes the 2022 crisis
+qh_start: "2025-10-01"           # first day of the 15-minute day-ahead market
 target: price_es                 # EUR/MWh
 sources:
   omie:
     processed: data/processed/omie_da_prices.parquet
   entsoe:
-    # Ver src/aem/data/entsoe.py: un directorio por dataset (un parquet por mes),
-    # todos con published_at_utc.
+    # See src/aem/data/entsoe.py: one directory per dataset (one parquet per month),
+    # all with published_at_utc.
     da_prices: data/processed/entsoe_da_prices/          # ES, PT, FR
     load_forecast: data/processed/entsoe_load_forecast/  # ES, D-1 10:00
     load_actual: data/processed/entsoe_load_actual/
-    ws_forecast: data/processed/entsoe_ws_forecast/      # ES, D-1 18:00 (tarde)
+    ws_forecast: data/processed/entsoe_ws_forecast/      # ES, D-1 18:00 (late)
     generation_actual: data/processed/entsoe_generation_actual/
     flows: data/processed/entsoe_flows/                  # ES<->FR, ES<->PT
     probe: data/processed/entsoe_publication_probe.csv
   meteo:
-    processed: data/processed/meteo_forecast/    # un parquet por mes
+    processed: data/processed/meteo_forecast/    # one parquet per month
     model: ecmwf_ifs025
-    # Puntos representativos: demanda (grandes ciudades), eólica (valle del Ebro,
-    # meseta norte, Galicia, La Mancha) y solar (Extremadura, Andalucía, Murcia).
+    # Representative points: demand (large cities), wind (Ebro valley, northern
+    # plateau, Galicia, La Mancha) and solar (Extremadura, Andalusia, Murcia).
     locations:
       madrid: {lat: 40.4168, lon: -3.7038}
       barcelona: {lat: 41.3874, lon: 2.1686}
@@ -36,4 +36,4 @@ sources:
       cordoba: {lat: 37.8882, lon: -4.7794}
       murcia: {lat: 37.9922, lon: -1.1307}
   esios:
-    processed: data/processed/esios_forecasts.parquet  # pendiente del token
+    processed: data/processed/esios_forecasts.parquet  # waiting for the API token

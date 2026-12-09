@@ -1,37 +1,37 @@
 ---
 name: add-data-source
-description: Checklist para añadir una fuente de datos nueva (ESIOS, ENTSO-E, Open-Meteo u otra) a src/aem/data con crudos intactos, limpieza testeada, hora de publicación y parquet en data/processed. Úsala como agente Data.
+description: Checklist for adding a new data source (ESIOS, ENTSO-E, Open-Meteo or another) to src/aem/data with untouched raw files, tested cleaning, publication time and a parquet in data/processed. Use it as the Data agent.
 ---
 
-# Añadir una fuente de datos
+# Add a data source
 
-Toma `src/aem/data/omie.py` como modelo de estructura.
+Use `src/aem/data/omie.py` as the structural model.
 
-1. **Rama** `data/<fuente>-<dataset>`. Borradores en `.scratch/data/`.
-2. **Verifica antes de programar**, con una descarga real pequeña:
-   - formato y unidades (MW, MWh, EUR/MWh, ºC…);
-   - zona horaria de los timestamps y resolución (60 o 15 min);
-   - **cuándo se publica** cada previsión (hora UTC) y si la API da la versión antigua
-     (la que existía a las 12:00 CET de D-1) o solo la última.
-   Apunta cada cosa en `docs/decisions.md` (solo añadir líneas).
-3. **Módulo** `src/aem/data/<fuente>.py` con funciones separadas:
-   - `download_*` → guarda el crudo sin tocar en `data/raw/<fuente>/`;
-   - `parse_*` → función pura, crudo → `DataFrame` limpio;
-   - `update` / `backfill` como CLI (`python -m aem.data.<fuente> ...`).
-4. **Esquema del parquet** `data/processed/<fuente>_<dataset>.parquet`:
+1. **Branch** `data/<source>-<dataset>`. Drafts in `.scratch/data/`.
+2. **Verify before coding**, with a small real download:
+   - format and units (MW, MWh, EUR/MWh, °C…);
+   - time zone of the timestamps and resolution (60 or 15 min);
+   - **when** each forecast is published (UTC time) and whether the API returns the old
+     version (the one that existed at 12:00 CET on D-1) or only the latest.
+   Record each item in `docs/decisions.md` (append lines only).
+3. **Module** `src/aem/data/<source>.py` with separate functions:
+   - `download_*` → stores the raw file untouched in `data/raw/<source>/`;
+   - `parse_*` → pure function, raw → clean `DataFrame`;
+   - `update` / `backfill` as a CLI (`python -m aem.data.<source> ...`).
+4. **Parquet schema** `data/processed/<source>_<dataset>.parquet`:
    - `delivery_start_utc` tz-aware UTC;
-   - columnas de valor con unidad clara en el nombre o en el docstring;
-   - `published_at_utc` si es una previsión (o la hora documentada en el paso 2).
-5. **Tests** en `tests/data/test_<fuente>.py`, con un fichero de ejemplo pequeño en
-   `tests/data/fixtures/` (nunca llamadas de red en los tests):
-   - parseo de un día normal y de los días de 23 y 25 horas;
-   - UTC correcto;
-   - **test de no-fuga**: para un D dado, todo lo seleccionado tiene
-     `published_at_utc` < 12:00 CET de D-1.
-6. **Claves**: `os.environ["<FUENTE>_API_KEY"]`, nombre añadido a `.env.example` (sin valor)
-   y al workflow como `secrets.<NOMBRE>`. Nunca imprimas la clave ni la metas en URLs de log.
-7. **Pipeline diario**: si la fuente debe actualizarse a diario, añade el paso al workflow
-   de ingesta. Respeta el horario de publicación verificado.
-8. **Config**: añade la ruta en `configs/es.yaml` → `sources`.
-9. `ruff check src tests` y `pytest` en verde. Skill `handoff` con la tabla de
-   disponibilidad. PR pequeño; pide revisión del Critic.
+   - value columns with a clear unit in the name or in the docstring;
+   - `published_at_utc` if it is a forecast (or the time documented in step 2).
+5. **Tests** in `tests/data/test_<source>.py`, with a small sample file in
+   `tests/data/fixtures/` (never network calls in tests):
+   - parsing of a normal day and of 23- and 25-hour days;
+   - correct UTC;
+   - **no-leakage test**: for a given D, everything selected has
+     `published_at_utc` < 12:00 CET on D-1.
+6. **Keys**: `os.environ["<SOURCE>_API_KEY"]`, name added to `.env.example` (no value)
+   and to the workflow as `secrets.<NAME>`. Never print the key or put it in logged URLs.
+7. **Daily pipeline**: if the source must update daily, add the step to the ingestion
+   workflow. Respect the verified publication schedule.
+8. **Config**: add the path in `configs/es.yaml` → `sources`.
+9. `ruff check src tests` and `pytest` green. `handoff` skill with the availability
+   table. Small PR; ask for a Critic review.
