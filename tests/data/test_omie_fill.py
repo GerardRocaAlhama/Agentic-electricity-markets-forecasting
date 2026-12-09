@@ -1,4 +1,4 @@
-"""Relleno de días ausentes de OMIE con precios de ENTSO-E."""
+"""Filling days missing from OMIE with ENTSO-E prices."""
 
 from datetime import date
 
@@ -36,6 +36,6 @@ def test_fill_refuses_incomplete_day():
 
 
 def test_fill_hourly_day_before_qh_switch():
-    d = date(2024, 3, 31)  # 23 horas
+    d = date(2024, 3, 31)  # 23 hours
     out = rows_from_entsoe(entsoe_prices(d, 60, 23), d)
     assert len(out) == 23

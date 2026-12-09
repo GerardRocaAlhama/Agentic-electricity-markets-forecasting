@@ -1,101 +1,103 @@
-# Registro de decisiones
+# Decision log
 
-Una línea por decisión: fecha, qué, por qué. Lo no verificado va como "pendiente".
+One line per decision: date, what, why. Anything unverified is marked "pending".
 
-- 2026-11-30 · España primero (OMIE a 15 min nativo es un hueco libre y los datos no
-  necesitan token); Suiza después, acumulando datos con el pipeline diario.
-- 2026-11-30 · Arquitectura: modelo horario con todo el histórico + forma intrahoraria
-  aprendida con los datos de 15 min (como Baptiste251001/fr-day-ahead-price-forecasting).
-- 2026-11-30 · Datos procesados en git (parquet pequeño) para que el pipeline diario de
-  GitHub Actions no tenga que rehacer el histórico; crudos fuera de git.
-- 2026-11-30 · Todo en UTC por dentro; día de entrega en hora de Madrid.
-- 2026-11-30 · Verificado: en `marginalpdbc` la columna 5 es PT y la 6 es ES. Las medias
-  anuales de la columna 6 coinciden con las publicadas para España (2022: 167,52; 2023:
-  87,10; 2024: 63,04 EUR/MWh).
-- 2026-11-30 · OMIE publica zips anuales hasta 2022; de 2023 en adelante el backfill baja
-  ficheros diarios. Paso a 15 min confirmado en los datos el 01/10/2025 (96 periodos;
-  92 y 100 en los cambios de hora).
-- Pendiente · Falta el día 2025-10-30 en OMIE (el fichero diario no se pudo descargar).
-- 2026-11-30 · Almacenamiento: Parquet en `data/processed/` + DuckDB para consultar con SQL,
-  sin servidor de base de datos (gratis y funciona en GitHub Actions).
-- 2026-11-30 · Organización de agentes: Research (puntual), Data, Modeling y Critic (sesión
-  nueva por PR), cada uno dueño de sus carpetas. Detalle en `docs/agents.md`.
-- 2026-11-30 · Toda previsión se guarda con `published_at_utc` para poder filtrar lo
-  disponible a las 12:00 CET de D-1.
-- 2026-11-30 · Research: orden de modelos ingenuo → backtest → LEAR horario (asinh, ensemble
-  de ventanas) → forma intrahoraria (Lasso sobre la desviación del cuarto) → exógenas →
-  intervalos conformal/QRA → LightGBM + mediana → DNN. Métrica principal rMAE frente al
-  ingenuo, DM sobre pérdida media diaria. Detalle en `docs/research/literature-review.md`.
-- Pendiente · Hora real de publicación de las previsiones de ESIOS (demanda, eólica,
-  solar) para D: decide si se usan las de D o las de D-1 (en Francia la eólica/solar del
-  TSO sale después del cierre).
-- 2026-11-30 · Corte de la subasta = 12:00 **hora de Madrid** de D-1 (11:00 UTC en invierno,
-  10:00 UTC en verano), más estricto en verano que "12:00 CET" fijo
+- 2026-11-30 · Spain first (native 15-min OMIE is an open niche and the data needs no
+  token); Switzerland later, accumulating data with the daily pipeline.
+- 2026-11-30 · Architecture: hourly model on the full history + intra-hour shape learned
+  from the 15-min data (like Baptiste251001/fr-day-ahead-price-forecasting).
+- 2026-11-30 · Processed data in git (small parquet) so the daily GitHub Actions pipeline
+  does not have to rebuild the history; raw files outside git.
+- 2026-11-30 · Everything in UTC internally; delivery day in Madrid time.
+- 2026-11-30 · Verified: in `marginalpdbc` column 5 is PT and column 6 is ES. The yearly
+  means of column 6 match those published for Spain (2022: 167.52; 2023: 87.10;
+  2024: 63.04 EUR/MWh).
+- 2026-11-30 · OMIE publishes yearly zips up to 2022; from 2023 onwards the backfill
+  downloads daily files. Switch to 15 min confirmed in the data on 01/10/2025 (96 periods;
+  92 and 100 on DST-change days).
+- Pending · Day 2025-10-30 is missing from OMIE (the daily file could not be downloaded).
+- 2026-11-30 · Storage: Parquet in `data/processed/` + DuckDB for SQL queries, with no
+  database server (free and works on GitHub Actions).
+- 2026-11-30 · Agent organisation: Research (one-off), Data, Modeling and Critic (fresh
+  session per PR), each owning its folders. Details in `docs/agents.md`.
+- 2026-11-30 · Every forecast is stored with `published_at_utc` so that what was available
+  at 12:00 CET on D-1 can be filtered.
+- 2026-11-30 · Research: model order naive → backtest → hourly LEAR (asinh, ensemble of
+  windows) → intra-hour shape (Lasso on the quarter's deviation) → exogenous inputs →
+  conformal/QRA intervals → LightGBM + median → DNN. Main metric rMAE against the naive,
+  DM on the mean daily loss. Details in `docs/research/literature-review.md`.
+- Pending · Actual publication time of the ESIOS forecasts (demand, wind, solar) for D:
+  decides whether D's or D-1's are used (in France the TSO's wind/solar comes out after
+  gate closure).
+- 2026-11-30 · Auction cutoff = 12:00 **Madrid time** on D-1 (11:00 UTC in winter,
+  10:00 UTC in summer), stricter in summer than a fixed "12:00 CET"
   (`aem.data.availability.cutoff_utc`).
-- 2026-11-30 · Verificado: el 2025-10-30 de OMIE existe solo como `marginalpdbc_20251030.3`
-  (.1 y .2 dan 404). `download_day` prueba ahora .1, .2 y .3; el día está en el parquet
-  con datos de OMIE. Si falta un día, `omie fill-gaps` lo rellena con ENTSO-E
+- 2026-11-30 · Verified: OMIE's 2025-10-30 only exists as `marginalpdbc_20251030.3`
+  (.1 and .2 return 404). `download_day` now tries .1, .2 and .3; the day is in the
+  parquet with OMIE data. If a day is missing, `omie fill-gaps` fills it from ENTSO-E
   (`source = "entsoe"`).
-- 2026-11-30 · Verificado: ENTSO-E A44 para ES devuelve, además de la subasta diaria
-  (`contract_MarketAgreement.type` A01), las subastas intradiarias IDA1-3 (A07, posición
-  1-3). Solo se guarda A01. Con ese filtro los precios ES y PT de ENTSO-E coinciden con
-  OMIE en los 100.155 periodos de 2019-2026 (dif. máx. 0,00); sin él, el de ES salía de
-  una IDA desde el 01/10/2025.
-- 2026-11-30 · ENTSO-E solo da la última versión de cada previsión: `published_at_utc` es el
-  plazo del Reglamento UE 543/2013 (cota superior). Carga D+1: 10:00 Madrid de D-1
-  (Art. 6.1.b, 2 h antes del cierre). Eólica/solar D+1: 17:00 de D-1 (Art. 14.1.d) → **no
-  disponible** para D. Precios: 13:00 de D-1 (Art. 12, 1 h tras el cierre). Reales (carga,
-  generación, flujos): fin del periodo + 1 h.
-- 2026-11-30 · Verificado (probe, 30/11 15:44 UTC = 16:44 Madrid): la previsión de carga de
-  D+1 ya estaba (96 cuartos) y la eólica/solar de D+1 **aún no** (0 puntos). El probe diario
-  (07:30, 08:30, 09:30 UTC) seguirá acumulando evidencia en
+- 2026-11-30 · Verified: ENTSO-E A44 for ES returns, besides the day-ahead auction
+  (`contract_MarketAgreement.type` A01), the intraday auctions IDA1-3 (A07, position
+  1-3). Only A01 is stored. With that filter ENTSO-E's ES and PT prices match OMIE on all
+  100,155 periods of 2019-2026 (max. diff. 0.00); without it, the ES price came from an
+  IDA since 01/10/2025.
+- 2026-11-30 · ENTSO-E only returns the latest version of each forecast: `published_at_utc`
+  is the EU Regulation 543/2013 deadline (upper bound). D+1 load: 10:00 Madrid on D-1
+  (Art. 6.1.b, 2 h before gate closure). D+1 wind/solar: 17:00 on D-1 (Art. 14.1.d) → **not
+  available** for D. Prices: 13:00 on D-1 (Art. 12, 1 h after closure). Actuals (load,
+  generation, flows): end of period + 1 h.
+- 2026-11-30 · Verified (probe, 30/11 15:44 UTC = 16:44 Madrid): the D+1 load forecast was
+  already out (96 quarters) and the D+1 wind/solar was **not yet** (0 points). The daily
+  probe (07:30, 08:30, 09:30 UTC) will keep collecting evidence in
   `data/processed/entsoe_publication_probe.csv`.
-- 2026-11-30 · Verificado: ENTSO-E ES pasa de 60 a 15 min en carga, eólica/solar y generación
-  a mediados de 2022, y en flujos ES-FR en 2023 y ES-PT en 2025. El esquema guarda
-  `resolution_min` por fila.
-- 2026-11-30 · Huecos conocidos de ENTSO-E: carga y generación reales del 29/04/2025 (día
-  siguiente al apagón), precio FR del 21/11/2026 (la API no lo tiene) y 14-23 días sueltos
-  de la previsión eólica/solar. No se rellenan.
-- 2026-11-30 · Meteo: Open-Meteo Previous Runs, modelo `ecmwf_ifs025`, 12 puntos de España
-  (config). Archivo desde el 04/02/2024 (día-1) y 05/02/2024 (día-2). `published_at_utc =
-  hora válida − 24·N h + 10 h` (pendiente de confirmar el retraso real del modelo). Con
-  N=2 todo D está disponible a las 12:00 de D-1; con N=1, solo las primeras horas. ~3 % de
-  horas sin viento a 100 m ni radiación. Reanálisis e Historical Forecast API descartados
-  por fuga.
-- 2026-11-30 · Los parquets de ENTSO-E y meteo se guardan por mes
-  (`data/processed/<fuente>_<dataset>/AAAA-MM.parquet`) para que el commit diario no
-  reescriba todo el histórico. La generación real va en ancho (`<tecnología>_mw`) y sin las
-  tecnologías siempre a 0 en ES. Total ~33 MB.
-- 2026-11-30 · **Corrige** la línea de arriba sobre eólica/solar: el plazo es a las **18:00**
-  de Bruselas de D-1 (Art. 14.2.d del Reglamento UE 543/2013; el texto retenido del Reino
-  Unido dice 17:00 y por eso me confundí). Sigue sin estar disponible para D.
-- 2026-11-30 · **Corrige** los datos reales (carga, generación, flujos): "fin del periodo
-  + 1 h" es el plazo legal, no está verificado y REE revisa los reales después de validarlos
-  (la API solo da la última versión). Mientras no se verifique, se usa una cota
-  conservadora: un día real se considera publicado a la 01:00 de Madrid del día siguiente,
-  así que para predecir D solo entra hasta D-2. `probe` registra ahora también la carga real
-  de hoy (último periodo publicado) y guarda los valores vistos en
-  `data/processed/entsoe_probe_snapshots/` para medir el retraso y las revisiones.
-- 2026-11-30 · Meteo: Open-Meteo da `shortwave_radiation` como media de la hora anterior a la
-  marca. Se guarda alineada con la hora de entrega (la fila `t` lleva la marca `t+1 h`) y
-  `published_at_utc` suma 1 h más por eso.
-- 2026-11-30 · OMIE: se prueba de la versión más alta a la más baja (.3, .2, .1), y el crudo
-  guarda la versión en el nombre. Si hay varias, se usa la más alta.
-- 2026-12-01 · Modeling: backtest walk-forward con corte a las 12:00 de Madrid de D-1
-  (`available_as_of`). Los precios OMIE de D se consideran publicados a las **13:00 de
-  Madrid de D-1** (cota conservadora; OMIE publica hacia las 12:45-13:00, sin verificar al
-  minuto): para predecir D el último día de precios es D-1. Periodos aprobados por Gerard:
-  test 15 min 2025-12-01 a 2026-11-30; test horario desde 2024-01-01, 2023 para validar
-  (LEAR) y 2022 como estrés. rMAE frente a `naive_similar_day`.
-- 2026-12-01 · Modeling: los ingenuos emparejan por hora de reloj de Madrid. Hueco del día
-  de 23 h → último periodo anterior; hora repetida de 25 h en la referencia → primera
-  aparición. Resultado: en ES, D-1 bate al día similar (rMAE 0,87 a 15 min y en horario).
-- 2026-12-01 · Modeling: LEAR horario propio con `sklearn.LassoLarsIC` en lugar de
-  `epftoolbox` (que arrastra TensorFlow). Días de 23/25 h normalizados a 24 horas solo con
-  datos del propio día (hueco = media de horas 01 y 03; hora repetida = media). Cuando
-  `n <= p + 1` (ventanas de 56 y 84 días) la varianza de ruido del AIC sale de la regresión
-  de cada hora sobre la misma hora de D-1. Las ventanas más largas que el histórico usan lo
-  que hay. Resultado test horario 2024-2026: rMAE 0,715 (D-1: 0,875).
+- 2026-11-30 · Verified: ENTSO-E ES switches from 60 to 15 min for load, wind/solar and
+  generation in mid-2022, for ES-FR flows in 2023 and for ES-PT in 2025. The schema
+  stores `resolution_min` per row.
+- 2026-11-30 · Known ENTSO-E gaps: actual load and generation on 29/04/2025 (the day after
+  the blackout), the FR price on 21/11/2026 (the API does not have it) and 14-23 scattered
+  days of the wind/solar forecast. They are not filled.
+- 2026-11-30 · Weather: Open-Meteo Previous Runs, model `ecmwf_ifs025`, 12 points in Spain
+  (config). Archive since 04/02/2024 (day-1) and 05/02/2024 (day-2). `published_at_utc =
+  valid time − 24·N h + 10 h` (the model's real delay is still to be confirmed). With
+  N=2 all of D is available at 12:00 on D-1; with N=1, only the first hours. ~3 % of hours
+  have no 100 m wind or radiation. Reanalysis and the Historical Forecast API ruled out
+  because of leakage.
+- 2026-11-30 · ENTSO-E and weather parquets are stored per month
+  (`data/processed/<source>_<dataset>/YYYY-MM.parquet`) so the daily commit does not
+  rewrite the whole history. Actual generation is wide (`<technology>_mw`) and without the
+  technologies that are always 0 in ES. Total ~33 MB.
+- 2026-11-30 · **Corrects** the line above on wind/solar: the deadline is **18:00**
+  Brussels time on D-1 (Art. 14.2.d of EU Regulation 543/2013; the UK retained text says
+  17:00, which is where I got confused). Still not available for D.
+- 2026-11-30 · **Corrects** the actuals (load, generation, flows): "end of period + 1 h" is
+  the legal deadline, it is not verified and REE revises actuals after validating them
+  (the API only returns the latest version). Until verified, a conservative bound is used:
+  a day of actuals counts as published at 01:00 Madrid on the next day, so forecasting D
+  can only use up to D-2. `probe` now also records today's actual load (last published
+  period) and stores the values it saw in `data/processed/entsoe_probe_snapshots/` to
+  measure the delay and the revisions.
+- 2026-11-30 · Weather: Open-Meteo gives `shortwave_radiation` as the mean of the hour
+  before the timestamp. It is stored aligned with the delivery hour (row `t` carries
+  timestamp `t+1 h`) and `published_at_utc` adds 1 more hour for that reason.
+- 2026-11-30 · OMIE: versions are tried from highest to lowest (.3, .2, .1), and the raw
+  file keeps the version in its name. If there are several, the highest is used.
+- 2026-12-01 · Modeling: walk-forward backtest with a cutoff at 12:00 Madrid on D-1
+  (`available_as_of`). OMIE prices for D are considered published at **13:00 Madrid on
+  D-1** (conservative bound; OMIE publishes around 12:45-13:00, not verified to the
+  minute): to forecast D the latest day of prices is D-1. Periods approved by Gerard:
+  15-min test 2025-12-01 to 2026-11-30; hourly test from 2024-01-01, 2023 for validation
+  (LEAR) and 2022 as stress. rMAE against `naive_similar_day`.
+- 2026-12-01 · Modeling: the naives match by Madrid clock time. Gap of the 23 h day →
+  last earlier period; repeated hour of a 25 h reference day → first occurrence. Result:
+  in ES, D-1 beats the similar day (rMAE 0.87 at 15 min and hourly).
+- 2026-12-01 · Modeling: our own hourly LEAR with `sklearn.LassoLarsIC` instead of
+  `epftoolbox` (which drags in TensorFlow). 23/25 h days normalised to 24 hours using only
+  that day's data (gap = mean of hours 01 and 03; repeated hour = mean). When
+  `n <= p + 1` (56 and 84-day windows) the AIC noise variance comes from regressing each
+  hour on the same hour of D-1. Windows longer than the history use what is available.
+  Hourly test result 2024-2026: rMAE 0.715 (D-1: 0.875).
+- 2026-12-09 · Repo translated to English for visibility (docs, comments, docstrings, log
+  messages). Entries above are faithful translations of the original Spanish lines.
 - 2026-12-09 · Modeling: audit of the merged LEAR and backtest (and of open PR #9, intra-hour
   shape). No leakage found: every model gets the history filtered by `available_as_of`,
   `check_no_leakage` runs every day, models also drop D and later themselves, and a shock

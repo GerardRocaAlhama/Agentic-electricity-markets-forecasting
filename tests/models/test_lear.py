@@ -1,4 +1,4 @@
-"""Tests de LEAR: aprende un proceso sencillo, usa solo el pasado y no mira el día D."""
+"""LEAR tests: learns a simple process, uses only the past and never looks at day D."""
 
 from datetime import date, timedelta
 
@@ -14,7 +14,7 @@ MADRID = "Europe/Madrid"
 
 
 def synthetic(days: int, seed: int = 0, start: date = date(2025, 6, 1)) -> pd.DataFrame:
-    """Precio horario = perfil diario + nivel AR(1) por día + ruido (sin cambio de hora)."""
+    """Hourly price = daily profile + AR(1) level per day + noise (no DST change)."""
     rng = np.random.default_rng(seed)
     profile = 50 + 20 * np.sin(np.arange(24) / 24 * 2 * np.pi)
     level, parts = 0.0, []
@@ -57,7 +57,7 @@ def test_lear_ignores_prices_of_d_and_later():
 
 
 def test_lear_drops_rows_of_d_even_if_given():
-    """Aunque alguien le pase el día D en el histórico, LEAR no lo usa."""
+    """Even if someone passes day D in the history, LEAR does not use it."""
     prices = synthetic(110)
     day = date(2025, 6, 1) + timedelta(days=100)
     target = pd.DatetimeIndex(prices.loc[prices["delivery_date"] == day, "delivery_start_utc"])

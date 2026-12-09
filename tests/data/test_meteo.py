@@ -1,4 +1,4 @@
-"""Tests de Open-Meteo Previous Runs: parseo, UTC y no-fuga."""
+"""Open-Meteo Previous Runs tests: parsing, UTC and no leakage."""
 
 import json
 from datetime import date
@@ -22,7 +22,7 @@ def test_parse_shape_and_utc():
     assert set(df["location"]) == {"madrid", "zaragoza"}
     assert set(df["lead_days"]) == {1, 2}
     assert str(df["delivery_start_utc"].dt.tz) == "UTC"
-    # la fila de madrid día-2 a las 02:00 está vacía del todo y se descarta
+    # the madrid day-2 row at 02:00 is fully empty and is dropped
     assert len(df) == 2 * 2 * 3 - 1
     z = df[(df["location"] == "zaragoza") & (df["lead_days"] == 1)]
     assert list(z["wind_speed_100m"]) == [12.0, 13.0, 14.0]
@@ -31,14 +31,14 @@ def test_parse_shape_and_utc():
 def test_published_at_upper_bound():
     df = parse_response(payload())
     row = df[(df["lead_days"] == 2)].iloc[0]
-    # +1 h porque la fila lleva la radiación de la marca siguiente
+    # +1 h because the row carries the radiation of the next timestamp
     expected = row["delivery_start_utc"] - pd.Timedelta(hours=48 - 1 - MODEL_DELAY_H)
     assert row["published_at_utc"] == expected
 
 
 def test_radiation_aligned_to_delivery_hour():
-    # Open-Meteo: la marca 11:00 lleva la media de 10:00-11:00. La fila de entrega 10:00
-    # (que cubre 10:00-11:00) debe llevar ese valor; la temperatura no se mueve.
+    # Open-Meteo: timestamp 11:00 carries the 10:00-11:00 mean. The 10:00 delivery row
+    # (covering 10:00-11:00) must carry that value; temperature does not move.
     times = ["2025-06-01T10:00", "2025-06-01T11:00", "2025-06-01T12:00"]
     hourly = {"time": times}
     for v in ("temperature_2m", "wind_speed_100m", "cloud_cover"):
@@ -51,7 +51,7 @@ def test_radiation_aligned_to_delivery_hour():
     d1 = df[df["lead_days"] == 1].reset_index(drop=True)
     assert list(d1["temperature_2m"]) == [20.0, 21.0, 22.0]
     assert d1["shortwave_radiation"].tolist()[:2] == [600.0, 700.0]
-    assert pd.isna(d1["shortwave_radiation"].iloc[2])  # falta la marca 13:00
+    assert pd.isna(d1["shortwave_radiation"].iloc[2])  # timestamp 13:00 missing
 
 
 def test_location_count_mismatch_fails():
@@ -62,7 +62,7 @@ def test_location_count_mismatch_fails():
 
 
 def test_no_leak_lead2_covers_whole_day_lead1_does_not():
-    # Día D = 15/07/2025 (verano): horas de 22:00 UTC del 14 a 21:00 UTC del 15
+    # Day D = 15/07/2025 (summer): hours from 22:00 UTC on the 14th to 21:00 UTC on the 15th
     times = pd.date_range("2025-07-14 22:00", "2025-07-15 21:00", freq="h", tz="UTC")
     hourly = {"time": [t.strftime("%Y-%m-%dT%H:%M") for t in times]}
     for v in ("temperature_2m", "wind_speed_100m", "shortwave_radiation", "cloud_cover"):

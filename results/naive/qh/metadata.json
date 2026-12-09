@@ -13,8 +13,8 @@
     "naive_d7",
     "naive_similar_day"
   ],
-  "cutoff": "12:00 Europe/Madrid de D-1 (aem.data.availability.cutoff_utc)",
-  "price_publication": "13:00 Europe/Madrid de D-1 para los precios de D",
+  "cutoff": "12:00 Europe/Madrid on D-1 (aem.data.availability.cutoff_utc)",
+  "price_publication": "13:00 Europe/Madrid on D-1 for the prices of D",
   "n_forecast_rows": 105120,
   "n_missing_forecasts": 0
 }

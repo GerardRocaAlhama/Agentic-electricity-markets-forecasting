@@ -1,23 +1,24 @@
-"""LEAR horario solo con precios (Lago et al., 2021), con ensemble de ventanas.
+"""Hourly price-only LEAR (Lago et al., 2021), with an ensemble of windows.
 
-Para cada día D y cada ventana de calibrado ``w`` (por defecto 56, 84, 728 y 1456 días):
+For each day D and each calibration window ``w`` (by default 56, 84, 728 and 1456 days):
 
-1. Muestras de entrenamiento: los días ``t`` en ``[D - w, D - 1]`` que tienen precios y
-   los retardos ``t-1, t-2, t-3, t-7`` completos. Todos son anteriores a D, y el backtest
-   ya ha filtrado el histórico al corte de las 12:00 de D-1.
-2. Entradas (103): 24 precios de cada retardo y 7 dummies de día de la semana.
-3. Transformación: ``asinh((x - mediana) / (MAD / 0,6745))``, con mediana y MAD de los
-   precios objetivo **de la ventana de entrenamiento** (nunca del test).
-4. 24 regresiones Lasso, una por hora local; λ por LARS + AIC (``LassoLarsIC``).
-5. Se deshace la transformación y se promedian las ventanas (LEAR-ens).
+1. Training samples: the days ``t`` in ``[D - w, D - 1]`` that have prices and complete
+   lags ``t-1, t-2, t-3, t-7``. All of them are before D, and the backtest has already
+   filtered the history to the 12:00 cutoff of D-1.
+2. Inputs (103): 24 prices for each lag and 7 day-of-week dummies.
+3. Transform: ``asinh((x - median) / (MAD / 0.6745))``, with the median and MAD of the
+   target prices **of the training window** (never of the test).
+4. 24 Lasso regressions, one per local hour; λ chosen by LARS + AIC (``LassoLarsIC``).
+5. The transform is undone and the windows are averaged (LEAR-ens).
 
-El AIC necesita la varianza del ruido. Con ventanas largas se estima con MCO completo
-(como sklearn); cuando ``n <= p + 1`` (ventanas de 56 y 84 días) se usa el residuo de una
-regresión de la hora ``h`` sobre la misma hora de D-1 (2 parámetros, siempre
-identificable). Todo en la escala transformada.
+The AIC needs the noise variance. With long windows it is estimated with full OLS (as
+sklearn does); when ``n <= p + 1`` (56 and 84-day windows) the residual of a regression
+of hour ``h`` on the same hour of D-1 is used (2 parameters, always identifiable).
+Everything is on the transformed scale.
 
-Si la ventana pide más días de los que hay (p. ej. 1456 días en 2022), se usa lo que haya;
-una ventana con menos de ``min_train_days`` muestras no participa en la media.
+If the window asks for more days than exist (e.g. 1456 days in 2022), whatever is
+available is used; a window with fewer than ``min_train_days`` samples is left out of
+the average.
 
 Exogenous variant (``lear_load``)
 ---------------------------------
@@ -57,7 +58,7 @@ MAD_TO_STD = 0.6745
 
 def _design(mat: pd.DataFrame, lags: tuple[int, ...]) -> tuple[pd.DatetimeIndex, np.ndarray,
                                                                 np.ndarray]:
-    """Matriz X (retardos + dummies) e Y (24 horas) para cada día con retardos completos."""
+    """X matrix (lags + dummies) and Y (24 hours) for every day with complete lags."""
     days = pd.date_range(mat.index.min(), mat.index.max(), freq="D")
     full = mat.copy()
     full.index = pd.to_datetime(full.index)
@@ -72,7 +73,7 @@ def _design(mat: pd.DataFrame, lags: tuple[int, ...]) -> tuple[pd.DatetimeIndex,
 
 
 class _Asinh:
-    """Normalización mediana/MAD + asinh, ajustada con los datos de entrenamiento."""
+    """Median/MAD normalisation + asinh, fitted on the training data."""
 
     def __init__(self, values: np.ndarray) -> None:
         self.median = float(np.median(values))
@@ -87,11 +88,11 @@ class _Asinh:
 
 
 def _noise_variances(x: np.ndarray, y: np.ndarray) -> np.ndarray:
-    """Varianza del ruido de cada hora para el AIC (una sola descomposición para las 24).
+    """Noise variance of each hour for the AIC (a single decomposition for all 24).
 
-    Con ``n > p + 1``: residuo de MCO con todas las entradas (lo que hace sklearn, pero sin
-    repetir 24 veces la misma factorización). Con ``n <= p + 1``: residuo de
-    ``y_h ~ a + b·y_h(D-1)``, que siempre es identificable.
+    With ``n > p + 1``: OLS residual with all inputs (what sklearn does, but without
+    repeating the same factorisation 24 times). With ``n <= p + 1``: residual of
+    ``y_h ~ a + b·y_h(D-1)``, which is always identifiable.
     """
     n, p = x.shape
     if n > p + 1:
@@ -110,7 +111,7 @@ def _noise_variances(x: np.ndarray, y: np.ndarray) -> np.ndarray:
 
 
 class LEAR:
-    """LEAR-ens horario solo con precios. Predice cualquier resolución (repite la hora)."""
+    """Hourly price-only LEAR-ens. Predicts any resolution (repeats the hour)."""
 
     def __init__(
         self,
@@ -131,22 +132,22 @@ class LEAR:
         self.name = name or ("lear_prices" if load is None else "lear_load")
 
     def fit(self, history: pd.DataFrame) -> LEAR:
-        # El ajuste depende del día objetivo (ventana hasta D-1): se hace en predict.
+        # Fitting depends on the target day (window up to D-1), so it happens in predict.
         return self
 
     def predict_hourly(self, history: pd.DataFrame, day: date) -> np.ndarray:
-        """24 previsiones por hora local de ``day`` (media de las ventanas)."""
+        """24 forecasts, one per local hour of ``day`` (average over the windows)."""
         mat = daily_matrix(history, self.price_col)
-        mat = mat[mat.index < day]  # defensa extra: nada del propio día ni posterior
+        mat = mat[mat.index < day]  # extra guard: nothing from the day itself or later
         if mat.empty:
-            raise InsufficientHistoryError(f"Sin precios antes de {day}")
+            raise InsufficientHistoryError(f"No prices before {day}")
         if self.load is not None:
             return self._predict_hourly_exog(mat, day)
-        mat.loc[day] = np.nan  # fila del día objetivo: solo para construir sus retardos
+        mat.loc[day] = np.nan  # target-day row: only used to build its lags
         days, x_all, y_all = _design(mat.sort_index(), self.lags)
         x_target = self._target_inputs(mat, day)
         if x_target is None:
-            raise InsufficientHistoryError(f"Faltan retardos de precios para {day}")
+            raise InsufficientHistoryError(f"Missing price lags for {day}")
 
         preds = []
         for w in self.windows:
@@ -156,7 +157,7 @@ class LEAR:
                 continue
             preds.append(self._fit_predict(x_all[sel], y_all[sel], x_target))
         if not preds:
-            raise InsufficientHistoryError(f"Ninguna ventana con datos suficientes para {day}")
+            raise InsufficientHistoryError(f"No window with enough data for {day}")
         return np.mean(preds, axis=0)
 
     def _predict_hourly_exog(self, mat: pd.DataFrame, day: date) -> np.ndarray:
@@ -176,7 +177,7 @@ class LEAR:
             preds.append(self._fit_predict(design.x[sel], design.y[sel], design.x_target,
                                            n_load=n_load, n_price=n_price))
         if not preds:
-            raise InsufficientHistoryError(f"Ninguna ventana con datos suficientes para {day}")
+            raise InsufficientHistoryError(f"No window with enough data for {day}")
         return np.mean(preds, axis=0)
 
     def predict(self, history: pd.DataFrame, target_utc: pd.DatetimeIndex) -> pd.Series:

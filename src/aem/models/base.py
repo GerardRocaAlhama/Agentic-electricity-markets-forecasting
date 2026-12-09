@@ -1,4 +1,4 @@
-"""Interfaz común de los modelos y errores que el backtest sabe tratar."""
+"""Common model interface and the errors the backtest knows how to handle."""
 
 from __future__ import annotations
 
@@ -8,10 +8,10 @@ import pandas as pd
 
 
 class InsufficientHistoryError(Exception):
-    """El histórico disponible al corte no basta para predecir el día (p. ej. falta D-7).
+    """History available at the cutoff is not enough to forecast the day (e.g. no D-7).
 
-    El backtest registra esos días con previsión NaN en lugar de abortar. Cualquier otro
-    error del modelo se propaga, para no esconder bugs.
+    The backtest records those days with a NaN forecast instead of aborting. Any other
+    model error is propagated, so bugs are not hidden.
     """
 
 
