@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -40,6 +41,8 @@ SOURCES = ("omie", "entsoe", "meteo")
 # The ENTSO-E probe records what is published before gate closure (12:00 Madrid).
 PROBE_WINDOW = (time(7, 0), time(12, 0))
 UPDATE_DAYS = "7"
+# API keys the sources read from the environment (GitHub Secrets in the workflow).
+SECRETS = ("ENTSOE_API_KEY", "ESIOS_API_KEY")
 
 
 @dataclass(frozen=True)
@@ -119,6 +122,12 @@ def execute(steps: list[Step]) -> list[str]:
     return failed
 
 
+def secrets_status(environ: dict[str, str] | None = None) -> dict[str, bool]:
+    """Whether each API key is present and non-empty. Never returns or logs the values."""
+    env = os.environ if environ is None else environ
+    return {name: bool(env.get(name, "").strip()) for name in SECRETS}
+
+
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     p = argparse.ArgumentParser(prog="aem-pipeline", description=__doc__.splitlines()[0])
@@ -138,6 +147,8 @@ def main(argv: list[str] | None = None) -> int:
     if now.tzinfo is None:
         now = now.replace(tzinfo=UTC)
 
+    for name, present in secrets_status().items():
+        log.info("Secret %s: %s", name, "set" if present else "NOT set")
     if a.cmd == "run":
         due = quality.due_datasets(quality.default_specs(), now)
         log.info("Due now: %s", ", ".join(due) or "nothing")
