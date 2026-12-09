@@ -1,20 +1,20 @@
-"""Ejecuta el backtest de los ingenuos y escribe resultados en ``results/naive/``.
+"""Run the naive backtest and write results to ``results/naive/``.
 
-Uso::
+Usage::
 
-    python -m aem.evaluation.run_naive            # 15 min y horario, periodos por defecto
+    python -m aem.evaluation.run_naive            # 15 min and hourly, default periods
     python -m aem.evaluation.run_naive --only qh
 
-Periodos (acordados con el humano el 01/12/2026, ver ``docs/decisions.md``):
+Periods (agreed with the human on 01/12/2026, see ``docs/decisions.md``):
 
-- 15 min: 2025-12-01 a 2026-11-30 (12 meses de test, tras ~8 semanas de datos a 15 min).
-- Horario: todo el histórico desde 2019-01-08 (los ingenuos no se entrenan), con tabla por
-  año. El test "oficial" para comparar con LEAR es desde 2024-01-01; 2023 queda para
-  validación y 2022 como prueba de estrés.
+- 15 min: 2025-12-01 to 2026-11-30 (12 months of test, after ~8 weeks of 15-min data).
+- Hourly: the full history from 2019-01-08 (naives are not trained), with a per-year
+  table. The "official" test to compare with LEAR starts on 2024-01-01; 2023 is kept for
+  validation and 2022 as a stress test.
 
-Cada carpeta lleva ``forecasts.parquet``, ``metrics_*.csv`` (``metrics_test.csv`` solo
-con el test oficial), ``dm.csv`` (sobre el test oficial),
-``metadata.json`` (commit, periodo, config) y gráficos ``.png``.
+Each folder holds ``forecasts.parquet``, ``metrics_*.csv`` (``metrics_test.csv`` only
+on the official test), ``dm.csv`` (on the official test),
+``metadata.json`` (commit, period, config) and ``.png`` charts.
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ PERIODS = {
     "qh": (date(2025, 12, 1), date(2026, 11, 30)),
     "hourly": (date(2019, 1, 8), date(2026, 11, 30)),
 }
-#: Inicio del test "oficial" (el que se compara con LEAR); antes es validación/estrés.
+#: Start of the "official" test (the one compared with LEAR); before it is validation/stress.
 TEST_FROM = {"qh": date(2025, 12, 1), "hourly": date(2024, 1, 1)}
 
 
@@ -51,17 +51,17 @@ def _git_commit() -> str:
 
 
 def load_prices(config: dict, resolution: str) -> pd.DataFrame:
-    """Precios OMIE a 15 min (``qh``, solo desde ``qh_start``) u horarios (``hourly``)."""
+    """OMIE prices at 15 min (``qh``, only from ``qh_start``) or hourly (``hourly``)."""
     path = Path(config["sources"]["omie"]["processed"])
     if resolution == "hourly":
         prices = pd.read_parquet(path.with_name(path.stem + "_hourly.parquet"))
         return add_local_delivery_date(prices)
     prices = pd.read_parquet(path)
-    return prices  # incluye el histórico horario: la referencia D-7 de oct-2025 lo necesita
+    return prices  # includes the hourly history: the D-7 reference in Oct-2025 needs it
 
 
 def plot_results(forecasts: pd.DataFrame, out_dir: Path, title: str) -> list[Path]:
-    """Semana de ejemplo (previsión vs real) y MAE diario. PNG estático."""
+    """Example week (forecast vs actual) and daily MAE. Static PNG."""
     import matplotlib
 
     matplotlib.use("Agg")
@@ -73,19 +73,19 @@ def plot_results(forecasts: pd.DataFrame, out_dir: Path, title: str) -> list[Pat
                          "xtick.color": muted, "ytick.color": muted})
     paths = []
 
-    # 1) Última semana completa del test: real frente al ingenuo de referencia.
+    # 1) Last full week of the test: actual against the reference naive.
     last = forecasts["delivery_date"].max()
     week = forecasts[forecasts["delivery_date"] > last - pd.Timedelta(days=7)]
     fig, ax = plt.subplots(figsize=(11, 4))
     act = week.drop_duplicates("delivery_start_utc")
     local = act["delivery_start_utc"].dt.tz_convert("Europe/Madrid")
-    ax.plot(local, act["actual"], color=ink, lw=2, label="Real (OMIE ES)")
+    ax.plot(local, act["actual"], color=ink, lw=2, label="Actual (OMIE ES)")
     for model in [REFERENCE, "naive_d7"]:
         m = week[week["model"] == model]
         ax.plot(m["delivery_start_utc"].dt.tz_convert("Europe/Madrid"), m["forecast"],
                 color=colors[model], lw=1.5, label=model)
     ax.set_ylabel("EUR/MWh")
-    ax.set_title(f"{title}: previsión vs real, última semana del test", loc="left")
+    ax.set_title(f"{title}: forecast vs actual, last week of the test", loc="left")
     ax.grid(color=grid, lw=0.8)
     ax.spines[["top", "right"]].set_visible(False)
     ax.legend(frameon=False, ncol=3, loc="upper left")
@@ -95,7 +95,7 @@ def plot_results(forecasts: pd.DataFrame, out_dir: Path, title: str) -> list[Pat
     plt.close(fig)
     paths.append(p)
 
-    # 2) MAE diario de cada ingenuo (media móvil de 7 días para leer la tendencia).
+    # 2) Daily MAE of each naive (moving average to read the trend).
     err = forecasts.assign(ae=(forecasts["forecast"] - forecasts["actual"]).abs())
     daily = err.pivot_table(index="delivery_date", columns="model", values="ae", aggfunc="mean")
     daily.index = pd.to_datetime(daily.index)
@@ -105,8 +105,8 @@ def plot_results(forecasts: pd.DataFrame, out_dir: Path, title: str) -> list[Pat
         if model in daily:
             ax.plot(daily.index, daily[model].rolling(window, min_periods=1).mean(),
                     color=colors[model], lw=1.5, label=model)
-    ax.set_ylabel(f"MAE diario, media móvil {window} días (EUR/MWh)")
-    ax.set_title(f"{title}: error diario de los ingenuos", loc="left")
+    ax.set_ylabel(f"Daily MAE, {window}-day moving average (EUR/MWh)")
+    ax.set_title(f"{title}: daily error of the naives", loc="left")
     ax.grid(color=grid, lw=0.8)
     ax.spines[["top", "right"]].set_visible(False)
     ax.legend(frameon=False, ncol=3, loc="upper left")
@@ -147,15 +147,15 @@ def run(resolution: str, config_path: Path, results_dir: Path, plots: bool = Tru
         "target": config["target"],
         "reference_model": REFERENCE,
         "models": sorted(forecasts["model"].unique().tolist()),
-        "cutoff": "12:00 Europe/Madrid de D-1 (aem.data.availability.cutoff_utc)",
-        "price_publication": "13:00 Europe/Madrid de D-1 para los precios de D",
+        "cutoff": "12:00 Europe/Madrid on D-1 (aem.data.availability.cutoff_utc)",
+        "price_publication": "13:00 Europe/Madrid on D-1 for the prices of D",
         "n_forecast_rows": int(len(forecasts)),
         "n_missing_forecasts": int(forecasts["forecast"].isna().sum()),
     }
     (out_dir / "metadata.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False))
     if plots:
-        label = "15 min" if resolution == "qh" else "Horario"
-        plot_results(forecasts, out_dir, f"Ingenuos ES {label}")
+        label = "15 min" if resolution == "qh" else "Hourly"
+        plot_results(forecasts, out_dir, f"Naives ES {label}")
     return out_dir
 
 
@@ -168,7 +168,7 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     for resolution in [args.only] if args.only else ["qh", "hourly"]:
         out = run(resolution, args.config, args.results, plots=not args.no_plots)
-        print(f"{resolution}: resultados en {out}")
+        print(f"{resolution}: results in {out}")
 
 
 if __name__ == "__main__":

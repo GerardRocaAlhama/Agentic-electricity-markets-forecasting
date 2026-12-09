@@ -1,4 +1,4 @@
-"""Tests del parser de OMIE: resolución, cambios de hora y paso a UTC."""
+"""Tests for the OMIE parser: resolution, DST changes and conversion to UTC."""
 
 from datetime import date
 
@@ -20,9 +20,9 @@ def test_hourly_normal_day():
     df = parse_marginalpdbc(make_file(date(2024, 1, 15), 24))
     assert len(df) == 24
     assert (df["resolution_min"] == 60).all()
-    # medianoche en Madrid (CET, UTC+1) = 23:00 UTC del día anterior
+    # midnight in Madrid (CET, UTC+1) = 23:00 UTC of the previous day
     assert df["delivery_start_utc"].iloc[0] == pd.Timestamp("2024-01-14 23:00", tz="UTC")
-    # columna 5 es Portugal y columna 6 es España
+    # column 5 is Portugal and column 6 is Spain
     assert df["price_pt"].iloc[0] == 51.0
     assert df["price_es"].iloc[0] == 61.0
 
@@ -63,7 +63,7 @@ def test_to_hourly_averages_quarters():
     df = parse_marginalpdbc(make_file(date(2025, 11, 5), 96, es=0.0))
     h = to_hourly(df)
     assert len(h) == 24
-    # primera hora: media de 1, 2, 3, 4
+    # first hour: mean of 1, 2, 3, 4
     assert h["price_es"].iloc[0] == pytest.approx(2.5)
     assert (h["n_periods"] == 4).all()
 

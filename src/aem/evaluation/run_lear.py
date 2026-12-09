@@ -1,22 +1,22 @@
-"""Backtest de LEAR horario (solo precios) frente a los ingenuos; escribe ``results/lear_prices/``.
+"""Backtest of hourly price-only LEAR against the naives; writes ``results/lear_prices/``.
 
-Uso::
+Usage::
 
-    python -m aem.evaluation.run_lear               # ~15-20 min con 4 procesos
+    python -m aem.evaluation.run_lear               # ~15-20 min with 4 processes
     python -m aem.evaluation.run_lear --jobs 2 --start 2026-11-01
 
-Periodos (diseño aprobado el 01/12/2026, ver ``docs/decisions.md``):
+Periods (design approved on 01/12/2026, see ``docs/decisions.md``):
 
-- Horario: 2022-01-01 a 2026-11-30. 2022 = prueba de estrés, 2023 = validación (no se
-  ajusta nada con él: ventanas y retardos vienen de la literatura), test oficial desde
+- Hourly: 2022-01-01 to 2026-11-30. 2022 = stress test, 2023 = validation (nothing is
+  tuned on it: windows and lags come from the literature), official test from
   2024-01-01.
-- 15 min: 2025-12-01 a 2026-11-30. La previsión horaria de LEAR se repite en los 4 cuartos
-  de su hora y se compara con los ingenuos a 15 min.
+- 15 min: 2025-12-01 to 2026-11-30. LEAR's hourly forecast is repeated in the 4 quarters
+  of its hour and compared with the 15-min naives.
 
-El rango de días se reparte en bloques que corren en paralelo; cada bloque llama a
-``run_backtest`` con el histórico completo, así que el corte por día es el mismo que en
-serie. Cada bloque limita BLAS a un hilo (``threadpoolctl``, que ya instala scikit-learn):
-sin eso, 4 procesos con BLAS multihilo tardan más de una hora.
+The day range is split into blocks that run in parallel; each block calls
+``run_backtest`` with the full history, so the per-day cutoff is the same as in a serial
+run. Each block limits BLAS to one thread (``threadpoolctl``, installed with
+scikit-learn): without that, 4 processes with multithreaded BLAS take over an hour.
 """
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ TEST_FROM = date(2024, 1, 1)
 
 
 def _chunk(args: tuple) -> pd.DataFrame:
-    """Un bloque de días. BLAS a un hilo: con varios procesos, BLAS multihilo satura la CPU."""
+    """One block of days. BLAS on one thread: with several processes, threaded BLAS chokes."""
     from threadpoolctl import threadpool_limits
 
     prices, start, end, target = args
@@ -76,7 +76,7 @@ def hourly_backtest(prices: pd.DataFrame, start: date, end: date, target: str,
 
 def hourly_to_quarters(hourly_fc: pd.DataFrame, qh_prices: pd.DataFrame, start: date,
                        end: date, target: str) -> pd.DataFrame:
-    """Repite cada previsión horaria de LEAR en los cuartos de su hora (misma hora UTC)."""
+    """Repeat each hourly LEAR forecast in the quarters of its hour (same UTC hour)."""
     lear = hourly_fc[hourly_fc["model"] == MODEL].set_index("delivery_start_utc")
     q = qh_prices[(qh_prices["delivery_date"] >= start) & (qh_prices["delivery_date"] <= end)]
     hour = q["delivery_start_utc"].dt.floor("h")
@@ -109,9 +109,9 @@ def write_results(fc: pd.DataFrame, out_dir: Path, meta: dict, test_from: date |
     (out_dir / "metadata.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False))
     models = [MODEL, "naive_d1", REFERENCE]
     plot_last_week(fc, models[:2], out_dir / "forecast_vs_actual_last_week.png",
-                   f"LEAR {label}: previsión vs real, última semana del test")
+                   f"LEAR {label}: forecast vs actual, last week of the test")
     plot_daily_mae(fc, models, out_dir / "daily_mae.png",
-                   f"LEAR {label}: error diario frente a los ingenuos",
+                   f"LEAR {label}: daily error against the naives",
                    window=7 if label == "15 min" else 30)
 
 
@@ -137,20 +137,20 @@ def main(argv: list[str] | None = None) -> None:
         "target": target,
         "model": MODEL,
         "windows_days": list(DEFAULT_WINDOWS),
-        "inputs": "precios D-1, D-2, D-3, D-7 (24 h cada uno) + 7 dummies de día",
-        "transform": "asinh((x - mediana) / (MAD/0.6745)), ajustada en cada ventana",
-        "lambda": "LassoLarsIC (AIC), una regresión por hora local",
+        "inputs": "prices D-1, D-2, D-3, D-7 (24 h each) + 7 day-of-week dummies",
+        "transform": "asinh((x - median) / (MAD/0.6745)), fitted in each window",
+        "lambda": "LassoLarsIC (AIC), one regression per local hour",
         "reference_model": REFERENCE,
-        "cutoff": "12:00 Europe/Madrid de D-1 (aem.data.availability.cutoff_utc)",
-        "price_publication": "13:00 Europe/Madrid de D-1 para los precios de D",
+        "cutoff": "12:00 Europe/Madrid on D-1 (aem.data.availability.cutoff_utc)",
+        "price_publication": "13:00 Europe/Madrid on D-1 for the prices of D",
     }
     fc_h = hourly_backtest(hourly, args.start, args.end, target, args.jobs)
     root = args.results / MODEL
     write_results(fc_h, root / "hourly",
                   {**base_meta, "resolution": "hourly", "test_start": args.start.isoformat(),
                    "test_end": args.end.isoformat(), "official_test_from": TEST_FROM.isoformat()},
-                  TEST_FROM, "horario")
-    print(f"hourly: resultados en {root / 'hourly'}")
+                  TEST_FROM, "hourly")
+    print(f"hourly: results in {root / 'hourly'}")
 
     qs, qe = max(QH[0], args.start), min(QH[1], args.end)
     if qs <= qe:
@@ -160,9 +160,9 @@ def main(argv: list[str] | None = None) -> None:
         write_results(fc_q, root / "qh",
                       {**base_meta, "resolution": "qh", "test_start": qs.isoformat(),
                        "test_end": qe.isoformat(),
-                       "qh_rule": "previsión horaria repetida en los 4 cuartos"},
+                       "qh_rule": "hourly forecast repeated in the 4 quarters"},
                       None, "15 min")
-        print(f"qh: resultados en {root / 'qh'}")
+        print(f"qh: results in {root / 'qh'}")
 
 
 if __name__ == "__main__":

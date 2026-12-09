@@ -1,4 +1,4 @@
-"""Tests del corte de la subasta (12:00 de Madrid de D-1)."""
+"""Tests for the auction cutoff (12:00 Madrid on D-1)."""
 
 from datetime import date
 
@@ -14,9 +14,9 @@ def test_cutoff_winter_and_summer():
 
 
 def test_cutoff_around_dst_changes():
-    # D-1 = 30/03/2025 ya es horario de verano (cambio a las 02:00)
+    # D-1 = 30/03/2025 is already summer time (switch at 02:00)
     assert cutoff_utc(date(2025, 3, 31)) == pd.Timestamp("2025-03-30 10:00", tz="UTC")
-    # D-1 = 26/10/2025 ya es horario de invierno
+    # D-1 = 26/10/2025 is already winter time
     assert cutoff_utc(date(2025, 10, 27)) == pd.Timestamp("2025-10-26 11:00", tz="UTC")
 
 

@@ -1,18 +1,17 @@
-"""Backtest walk-forward día a día con corte de información a las 12:00 de Madrid de D-1.
+"""Day-by-day walk-forward backtest with an information cutoff at 12:00 Madrid on D-1.
 
-Para cada día de entrega D (fecha local de Madrid):
+For each delivery day D (Madrid local date):
 
-1. Se construye el histórico "a fecha de": solo filas con ``published_at_utc`` anterior al
-   cierre de la subasta de D (``aem.data.availability.available_as_of``).
-2. Se ajusta el modelo con ese histórico (recalibrado diario) y se predicen los periodos
-   de D.
-3. Se guarda la previsión con ``published_at_utc`` = cierre de D (la hora simulada a la que
-   se habría emitido) y el precio real de D, que el modelo nunca ve.
+1. Build the "as of" history: only rows with ``published_at_utc`` before the auction
+   close for D (``aem.data.availability.available_as_of``).
+2. Fit the model on that history (daily recalibration) and forecast the periods of D.
+3. Store the forecast with ``published_at_utc`` = close for D (the simulated time at which
+   it would have been issued) and the actual price of D, which the model never sees.
 
-Los precios OMIE no traen hora de publicación. Se usa una cota conservadora: los precios
-del día D se publican a las **13:00 de Madrid de D-1** (el cierre es a las 12:00 y OMIE
-publica hacia las 12:45-13:00; ver ``docs/decisions.md``). Con esa regla, para predecir D
-el último día de precios disponible es D-1, publicado el día D-2.
+OMIE prices carry no publication time. A conservative bound is used: prices for day D
+are published at **13:00 Madrid on D-1** (the auction closes at 12:00 and OMIE publishes
+around 12:45-13:00; see ``docs/decisions.md``). Under that rule, to forecast D the latest
+day of prices available is D-1, published on day D-2.
 """
 
 from __future__ import annotations
@@ -25,16 +24,16 @@ import pandas as pd
 from aem.data.availability import available_as_of, cutoff_utc, local_time_on_day_before
 from aem.models.base import InsufficientHistoryError, Model
 
-#: Hora local (Madrid) de D-1 a la que se consideran publicados los precios de D.
+#: Local (Madrid) hour on D-1 at which prices for D are considered published.
 PRICE_PUBLICATION_LOCAL_HOUR = 13
 
 
 class LeakageError(RuntimeError):
-    """El histórico entregado a un modelo contiene información posterior al corte."""
+    """The history handed to a model contains information from after the cutoff."""
 
 
 def with_price_publication(prices: pd.DataFrame) -> pd.DataFrame:
-    """Añade ``published_at_utc`` a los precios: 13:00 de Madrid del día anterior a la entrega."""
+    """Add ``published_at_utc`` to prices: 13:00 Madrid on the day before delivery."""
     out = prices.copy()
     pub = {
         d: local_time_on_day_before(d, PRICE_PUBLICATION_LOCAL_HOUR)
@@ -46,7 +45,7 @@ def with_price_publication(prices: pd.DataFrame) -> pd.DataFrame:
 
 
 def add_local_delivery_date(prices: pd.DataFrame) -> pd.DataFrame:
-    """Añade ``delivery_date`` (fecha local de Madrid) si falta (p. ej. en la tabla horaria)."""
+    """Add ``delivery_date`` (Madrid local date) if missing (e.g. in the hourly table)."""
     if "delivery_date" in prices.columns:
         return prices
     out = prices.copy()
@@ -55,12 +54,12 @@ def add_local_delivery_date(prices: pd.DataFrame) -> pd.DataFrame:
 
 
 def check_no_leakage(history: pd.DataFrame, delivery_day: date) -> None:
-    """Falla si el histórico tiene algo publicado tras el corte o algún periodo de D o posterior."""
+    """Fail if the history holds anything published after the cutoff or any period of D or later."""
     cut = cutoff_utc(delivery_day)
     if len(history) and history["published_at_utc"].max() >= cut:
-        raise LeakageError(f"Histórico de {delivery_day} con datos publicados tras {cut}")
+        raise LeakageError(f"History for {delivery_day} has data published after {cut}")
     if len(history) and (history["delivery_date"] >= delivery_day).any():
-        raise LeakageError(f"Histórico de {delivery_day} con periodos del propio día o posteriores")
+        raise LeakageError(f"History for {delivery_day} has periods from that day or later")
 
 
 def run_backtest(
@@ -70,12 +69,12 @@ def run_backtest(
     end: date,
     price_col: str = "price_es",
 ) -> pd.DataFrame:
-    """Previsiones día a día entre ``start`` y ``end`` (ambos incluidos, fechas locales).
+    """Day-by-day forecasts between ``start`` and ``end`` (both inclusive, local dates).
 
-    ``prices`` debe tener ``delivery_start_utc``, ``delivery_date`` y ``price_col``; si no
-    trae ``published_at_utc`` se añade con la regla de publicación de OMIE. Los días sin
-    precios reales (o en los que el modelo no puede predecir por falta de referencia) se
-    saltan y se registran con ``forecast`` NaN para no ocultarlos.
+    ``prices`` must have ``delivery_start_utc``, ``delivery_date`` and ``price_col``; if it
+    has no ``published_at_utc`` it is added with the OMIE publication rule. Days without
+    actual prices are skipped; days where the model cannot forecast for lack of a reference
+    are recorded with a NaN ``forecast`` so they are not hidden.
     """
     models = list(models)
     if "published_at_utc" not in prices.columns:

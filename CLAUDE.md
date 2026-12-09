@@ -1,117 +1,119 @@
 # CLAUDE.md
 
-Instrucciones para Claude Code en este repo. Léelas antes de cada tarea. Si eres uno de los
-agentes de rol (Research, Data, Modeling, Critic), lee también tu ficha en
-`.claude/agents/<rol>.md` y `docs/agents.md`.
+Instructions for Claude Code in this repo. Read them before every task. If you are one of
+the role agents (Research, Data, Modeling, Critic), also read your card in
+`.claude/agents/<role>.md` and `docs/agents.md`.
 
-## Qué es el proyecto
+## What the project is
 
-Previsión del precio day-ahead de electricidad en España (OMIE, zona ES) a resolución
-cuartohoraria (15 min), con Suiza (CH) más adelante, y un agente que redacta un informe
-diario a partir de la previsión. Es un proyecto de portfolio: el rigor del backtest importa
-más que el número de modelos.
+Day-ahead electricity price forecasting for Spain (OMIE, ES zone) at quarter-hour
+resolution (15 min), with Switzerland (CH) later, and an agent that writes a daily report
+from the forecast. It is a portfolio project: backtest rigour matters more than the number
+of models.
 
-Arquitectura acordada: un modelo **horario** entrenado con todo el histórico (desde 2019)
-más un modelo de **forma intrahoraria** (reparto de la hora en 4 cuartos) entrenado solo
-con los datos de 15 min (desde el 01/10/2025).
+Agreed architecture: an **hourly** model trained on the full history (since 2019) plus an
+**intra-hour shape** model (split of the hour into 4 quarters) trained only on the 15-min
+data (since 01/10/2025).
 
-## Mapa del repo
+## Repo map
 
-- `src/aem/data/` descarga y limpieza por fuente (`omie.py`, luego `esios.py`, `entsoe.py`, `meteo.py`)
-- `src/aem/features/` retardos, calendario, regresores
+- `src/aem/data/` download and cleaning per source (`omie.py`, then `esios.py`, `entsoe.py`, `meteo.py`)
+- `src/aem/features/` lags, calendar, regressors
 - `src/aem/models/` `naive.py`, `lear.py`, `intrahour.py`
 - `src/aem/evaluation/` `backtest.py`, `metrics.py`
-- `configs/` una config YAML por zona (`es.yaml`)
-- `data/raw/` crudos sin tocar (en .gitignore) · `data/processed/` parquets limpios (en git)
-- `results/` salidas del backtest (métricas y previsiones, pequeñas, en git)
-- `notebooks/` solo exploración y gráficos, sin lógica reutilizable
-- `docs/` decisiones (`decisions.md`), organización de agentes (`agents.md`),
-  revisión de literatura (`research/`), notas de traspaso (`handoffs/`)
-- `.claude/` permisos, hooks, fichas de agentes y skills del proyecto
-- `.scratch/` borradores temporales por rol (en .gitignore)
+- `configs/` one YAML config per zone (`es.yaml`)
+- `data/raw/` untouched raw files (in .gitignore) · `data/processed/` clean parquets (in git)
+- `results/` backtest outputs (metrics and forecasts, small, in git)
+- `notebooks/` exploration and charts only, no reusable logic
+- `docs/` decisions (`decisions.md`), agent organisation (`agents.md`),
+  literature review (`research/`), handoff notes (`handoffs/`)
+- `.claude/` permissions, hooks, agent cards and project skills
+- `.scratch/` temporary drafts per role (in .gitignore)
 
-## Comandos
+## Commands
 
-- Instalar: `pip install -e ".[dev]"`
+- Install: `pip install -e ".[dev]"`
 - Tests: `pytest` · Lint: `ruff check src tests`
-- Datos OMIE: `python -m aem.data.omie update --days 7` · histórico: `make backfill`
+- OMIE data: `python -m aem.data.omie update --days 7` · history: `make backfill`
 
-Antes de dar una tarea por terminada: `ruff check src tests` y `pytest` sin errores.
+Before calling a task done: `ruff check src tests` and `pytest` with no errors.
 
-## Reglas de datos (no negociables)
+## Data rules (non-negotiable)
 
-- **Todo en UTC** por dentro (`delivery_start_utc`). Hora de Madrid solo para mostrar.
-- **Sin fugas**: para predecir el día D solo se usa información disponible antes del cierre
-  de la subasta de D-1 (12:00 CET). Usa previsiones, nunca valores reales de D.
-  Cualquier variable nueva necesita un test que lo compruebe.
-- Toda serie que sea una **previsión** guarda cuándo se publicó (`published_at_utc`), para
-  poder filtrar lo que existía a las 12:00 CET de D-1. Si la fuente no lo da, se documenta
-  la hora de publicación verificada en `docs/decisions.md` y se usa esa.
-- Los crudos se guardan sin tocar; la limpieza va en una función aparte y testeada.
-- Columnas de precio en EUR/MWh: `price_es`, `price_pt`. En OMIE la columna 5 es Portugal
-  y la 6 es España.
-- Cambio de hora: días de 23/25 horas (92/100 cuartos). Nunca asumas 24/96.
-- Almacenamiento: Parquet en `data/processed/` (uno por fuente y dataset,
-  `<fuente>_<dataset>.parquet`). Para consultar con SQL se usa DuckDB sobre esos
-  parquets; no hay servidor de base de datos.
+- **Everything in UTC** internally (`delivery_start_utc`). Madrid time only for display.
+- **No leakage**: to forecast day D, only information available before the D-1 auction
+  closes (12:00 CET) is used. Use forecasts, never actual values of D.
+  Every new feature needs a test that checks this.
+- Every series that is a **forecast** stores when it was published (`published_at_utc`),
+  so what existed at 12:00 CET on D-1 can be filtered. If the source does not provide it,
+  the verified publication time is documented in `docs/decisions.md` and that is used.
+- Raw files are stored untouched; cleaning goes in a separate, tested function.
+- Price columns in EUR/MWh: `price_es`, `price_pt`. In OMIE column 5 is Portugal and
+  column 6 is Spain.
+- DST changes: 23/25-hour days (92/100 quarters). Never assume 24/96.
+- Storage: Parquet in `data/processed/` (one per source and dataset,
+  `<source>_<dataset>.parquet`). SQL queries use DuckDB over those parquets; there is no
+  database server.
 
-## Agentes y propiedad de ficheros
+## Agents and file ownership
 
-Detalle y flujo completo en `docs/agents.md`. Cada rol **solo escribe** en lo suyo; para
-tocar algo ajeno, lo dice en su nota de traspaso y lo hace el dueño (o el humano).
+Details and the full workflow in `docs/agents.md`. Each role **only writes** in its own
+area; to touch someone else's, it says so in its handoff note and the owner (or the human)
+does it.
 
-| Rol | Escribe en | Solo lee |
+| Role | Writes in | Read only |
 |---|---|---|
-| Research (puntual) | `docs/research/` | todo |
-| Data | `src/aem/data/`, `tests/data/` (y el `tests/test_omie_parser.py` existente), `data/processed/`, `configs/` (sección `sources`), workflows de ingesta (`.github/workflows/omie-daily.yml` y los nuevos) | resto |
+| Research (one-off) | `docs/research/` | everything |
+| Data | `src/aem/data/`, `tests/data/` (and the existing `tests/test_omie_parser.py`), `data/processed/`, `configs/` (`sources` section), ingestion workflows (`.github/workflows/omie-daily.yml` and new ones) | the rest |
 | Modeling | `src/aem/features/`, `src/aem/models/`, `src/aem/evaluation/`, `tests/{features,models,evaluation}/`, `results/`, `notebooks/` | `src/aem/data/`, `data/` |
-| Critic | comentarios en el PR; tests de fugas en `tests/leakage/` (en su propio PR) | todo |
-| Humano / coordinador | `CLAUDE.md`, `.claude/`, `pyproject.toml`, `docs/agents.md`, `README.md` | — |
+| Critic | PR comments; leakage tests in `tests/leakage/` (in its own PR) | everything |
+| Human / coordinator | `CLAUDE.md`, `.claude/`, `pyproject.toml`, `docs/agents.md`, `README.md` | — |
 
-Ficheros compartidos (cualquiera, con cuidado):
+Shared files (anyone, with care):
 
-- `docs/decisions.md`: **solo añadir** líneas al final, nunca reescribir las de otros.
-- `docs/handoffs/`: un fichero nuevo por tarea, nunca editar el de otro.
-- `pyproject.toml`: una dependencia nueva se propone en el PR con el porqué; no se mezcla
-  con otra cosa.
+- `docs/decisions.md`: **append** lines at the end only, never rewrite other people's.
+- `docs/handoffs/`: one new file per task, never edit someone else's.
+- `pyproject.toml`: a new dependency is proposed in the PR with the reason; it is not
+  mixed with anything else.
 
-## Ficheros temporales y orden de escritura
+## Temporary files and write order
 
-1. Borradores, descargas de prueba y salidas intermedias en `.scratch/<rol>/` (no va a git,
-   y en sesiones en la nube se pierde al cerrar: lo que importe, súbelo a su sitio).
-2. Código + tests en las carpetas de tu rol.
-3. Si verificaste algo (horario, formato, columna), una línea en `docs/decisions.md`.
-4. Nota de traspaso en `docs/handoffs/AAAA-MM-DD-<rol>-<tema>.md` (skill `handoff`).
-5. `ruff check src tests` y `pytest` en verde, y PR.
+1. Drafts, test downloads and intermediate outputs in `.scratch/<role>/` (not in git, and
+   in cloud sessions it is lost on close: whatever matters, commit it to its place).
+2. Code + tests in your role's folders.
+3. If you verified something (schedule, format, column), one line in `docs/decisions.md`.
+4. Handoff note in `docs/handoffs/YYYY-MM-DD-<role>-<topic>.md` (skill `handoff`).
+5. `ruff check src tests` and `pytest` green, and a PR.
 
-Nunca escribas en `/tmp` ni fuera del repo salvo que el humano lo pida.
+Never write in `/tmp` or outside the repo unless the human asks.
 
-## Reglas de trabajo
+## Working rules
 
-- Una tarea = una rama = un PR pequeño. No mezcles refactors con funcionalidad nueva.
-  Ramas: `<rol>/<tema>` (p. ej. `data/esios-demand`), salvo que la sesión imponga otra.
-- Cada PR de Data o Modeling lo revisa un Critic en una **sesión nueva** (nunca la que
-  escribió el código), con la skill `leakage-audit` y `/code-review`.
-- No cambies ni borres tests para que pasen; si un test parece mal, dilo y para.
-- No metas dependencias nuevas sin decir por qué.
-- No leas ni pegues ficheros de datos enteros en la conversación; usa `head` o resúmenes.
-- Si algo del plan no está verificado (horarios de publicación, formatos), compruébalo con
-  datos reales y apúntalo en `docs/decisions.md`.
-- Nada de APIs de pago. El pipeline diario corre en GitHub Actions gratis.
-- Trabajamos con Claude Pro: como mucho 2–3 sesiones activas a la vez y subagentes solo
-  cuando aporten (cada uno gasta cuota).
+- One task = one branch = one small PR. Do not mix refactors with new functionality.
+  Branches: `<role>/<topic>` (e.g. `data/esios-demand`), unless the session imposes another.
+- Every Data or Modeling PR is reviewed by a Critic in a **fresh session** (never the one
+  that wrote the code), with the `leakage-audit` skill and `/code-review`.
+- Do not change or delete tests to make them pass; if a test looks wrong, say so and stop.
+- Do not add new dependencies without saying why.
+- Do not read or paste whole data files into the conversation; use `head` or summaries.
+- If something in the plan is not verified (publication times, formats), check it with
+  real data and record it in `docs/decisions.md`.
+- No paid APIs. The daily pipeline runs on free GitHub Actions.
+- We work with Claude Pro: at most 2–3 active sessions at once, and subagents only when
+  they add value (each one spends quota).
+- Write code, comments, docstrings, docs and commit messages in **English**.
 
-## Secretos
+## Secrets
 
-- Solo en `.env` (local) y GitHub Secrets. Nunca en el código, en commits ni en la salida.
-- No leas `.env`, no ejecutes `env`/`printenv` ni hagas `echo` de claves: un hook
-  (`.claude/hooks/block_secrets.py`) lo bloquea. En el código, las claves se leen con
-  `os.environ["ESIOS_API_KEY"]` y nunca se registran en logs ni en excepciones.
-- `.env.example` lista los nombres de las variables, sin valores.
+- Only in `.env` (local) and GitHub Secrets. Never in code, commits or output.
+- Do not read `.env`, do not run `env`/`printenv` or `echo` keys: a hook
+  (`.claude/hooks/block_secrets.py`) blocks it. In code, keys are read with
+  `os.environ["ESIOS_API_KEY"]` and are never logged or put in exceptions.
+- `.env.example` lists the variable names, without values.
 
-## Estilo
+## Style
 
-- Python 3.11+, tipado, funciones pequeñas y puras donde se pueda.
-- Docstrings y comentarios en español; nombres de código en inglés.
-- Commits en imperativo y cortos, con prefijo del área: `data: add ESIOS demand forecast`,
+- Python 3.11+, typed, small and pure functions where possible.
+- Docstrings and comments in English; code names in English.
+- Commits in the imperative and short, prefixed with the area: `data: add ESIOS demand forecast`,
   `model: add LEAR baseline`, `eval: add rolling backtest`, `docs: ...`, `agents: ...`.

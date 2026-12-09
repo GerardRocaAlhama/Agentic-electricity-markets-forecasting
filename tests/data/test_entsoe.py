@@ -1,4 +1,4 @@
-"""Tests de ENTSO-E: parseo de XML, curvas A03, cambios de hora, UTC y no-fuga."""
+"""ENTSO-E tests: XML parsing, A03 curves, DST changes, UTC and no leakage."""
 
 from datetime import date
 from pathlib import Path
@@ -14,7 +14,7 @@ FIX = Path(__file__).parent / "fixtures"
 
 def gl_doc(start: str, end: str, res: str, n: int, *, zone_tag="outBiddingZone_Domain",
            zone=ZONES["ES"], psr: str | None = None, extra_domain: str = "") -> str:
-    """Documento GL mínimo con ``n`` puntos consecutivos (valor = posición)."""
+    """Minimal GL document with ``n`` consecutive points (value = position)."""
     psr_xml = f"<MktPSRType><psrType>{psr}</psrType></MktPSRType>" if psr else ""
     points = "".join(f"<Point><position>{i}</position><quantity>{i}</quantity></Point>"
                      for i in range(1, n + 1))
@@ -34,9 +34,9 @@ def test_prices_a03_forward_fill_and_utc():
     assert (df["resolution_min"] == 15).all()
     assert (df["zone"] == "ES").all()
     assert str(df["delivery_start_utc"].dt.tz) == "UTC"
-    # 23:00 UTC del 04/11 es medianoche del 05/11 en Madrid
+    # 23:00 UTC on 04/11 is midnight of 05/11 in Madrid
     assert df["delivery_date"].iloc[0] == date(2025, 11, 5)
-    # precios del día D: publicados a las 13:00 de Madrid de D-1 (12:00 UTC en invierno)
+    # prices for day D: published at 13:00 Madrid on D-1 (12:00 UTC in winter)
     assert df["published_at_utc"].iloc[0] == pd.Timestamp("2025-11-04 12:00", tz="UTC")
 
 
@@ -45,7 +45,7 @@ def test_load_forecast_a01_gap_is_nan_and_published_10h_d_minus_1():
     df = to_dataset("load_forecast", long)
     assert len(df) == 3
     assert df["load_mw"].iloc[0] == 25000
-    assert pd.isna(df["load_mw"].iloc[1])  # A01: punto ausente = hueco, no se rellena
+    assert pd.isna(df["load_mw"].iloc[1])  # A01: missing point = gap, not filled
     assert (df["zone"] == "ES").all()
     assert (df["published_at_utc"] == pd.Timestamp("2024-01-14 09:00", tz="UTC")).all()
 
@@ -53,16 +53,16 @@ def test_load_forecast_a01_gap_is_nan_and_published_10h_d_minus_1():
 def test_generation_wide_types_and_consumption():
     long = parse_document((FIX / "entsoe_a75_generation.xml").read_bytes())
     df = to_dataset("generation_actual", long)
-    assert len(df) == 2  # una fila por cuarto de hora
+    assert len(df) == 2  # one row per quarter hour
     assert list(df["solar_mw"]) == [15000, 15200]
     assert list(df["hydro_pumped_storage_consumption_mw"]) == [3000, 3100]
     assert (df["zone"] == "ES").all()
-    # dato real (cota conservadora): 01:00 de Madrid del día siguiente = 23:00 UTC en verano
+    # actual (conservative bound): 01:00 Madrid the next day = 23:00 UTC in summer
     assert (df["published_at_utc"] == pd.Timestamp("2025-06-01 23:00", tz="UTC")).all()
 
 
 def test_prices_keep_only_day_ahead_not_intraday_auctions():
-    # ES publica en A44 la subasta diaria (contrato A01) y las IDA (A07, posición 1-3)
+    # ES publishes in A44 the day-ahead auction (contract A01) and the IDAs (A07, pos. 1-3)
     long = parse_document((FIX / "entsoe_a44_es_with_ida.xml").read_bytes())
     assert set(long["contract_type"]) == {"A01", "A07"}
     df = to_dataset("da_prices", long)
@@ -84,13 +84,13 @@ def test_flows_direction():
 
 
 def test_autumn_dst_day_100_quarters():
-    # 26/10/2025 en Madrid: 25 horas, de 22:00 UTC del 25 a 23:00 UTC del 26
+    # 26/10/2025 in Madrid: 25 hours, from 22:00 UTC on the 25th to 23:00 UTC on the 26th
     xml = gl_doc("2025-10-25T22:00Z", "2025-10-26T23:00Z", "PT15M", 100)
     df = to_dataset("load_forecast", parse_document(xml))
     assert len(df) == 100
     assert df["delivery_start_utc"].is_unique
     assert set(df["delivery_date"]) == {date(2025, 10, 26)}
-    # 10:00 CEST del 25/10 = 08:00 UTC
+    # 10:00 CEST on 25/10 = 08:00 UTC
     assert (df["published_at_utc"] == pd.Timestamp("2025-10-25 08:00", tz="UTC")).all()
 
 
@@ -107,11 +107,11 @@ def test_unsupported_resolution_fails():
         parse_document(xml)
 
 
-# ------------------------------------------------------------------- no-fuga
+# --------------------------------------------------------------- no leakage
 
 
 def _two_days(dataset: str, psr: str | None = None) -> pd.DataFrame:
-    """Días 14 y 15/01/2024 (invierno) a resolución horaria."""
+    """Days 14 and 15/01/2024 (winter) at hourly resolution."""
     tag = "inBiddingZone_Domain" if dataset != "load_forecast" else "outBiddingZone_Domain"
     xml = gl_doc("2024-01-13T23:00Z", "2024-01-15T23:00Z", "PT60M", 48, zone_tag=tag,
                  psr=psr)
@@ -123,16 +123,16 @@ def test_no_leak_load_forecast_of_d_is_available():
     df = _two_days("load_forecast")
     sel = available_as_of(df, d)
     assert (sel["published_at_utc"] < cutoff_utc(d)).all()
-    assert (sel["delivery_date"] == d).sum() == 24  # la de D sí existe a las 12:00 de D-1
+    assert (sel["delivery_date"] == d).sum() == 24  # D's forecast does exist at 12:00 on D-1
 
 
 def test_no_leak_wind_solar_forecast_of_d_is_not_available():
     d = date(2024, 1, 15)
     sel = available_as_of(_two_days("ws_forecast", psr="B19"), d)
     assert (sel["published_at_utc"] < cutoff_utc(d)).all()
-    assert (sel["delivery_date"] == d).sum() == 0  # se publica a las 17:00 de D-1
+    assert (sel["delivery_date"] == d).sum() == 0  # published at 17:00 on D-1
     assert (sel["delivery_date"] == d - pd.Timedelta(days=1)).sum() == 24
-    # Art. 14.2.d: 18:00 de Bruselas de D-1 (17:00 UTC en invierno)
+    # Art. 14.2.d: 18:00 Brussels on D-1 (17:00 UTC in winter)
     df = _two_days("ws_forecast", psr="B19")
     assert (df.loc[df["delivery_date"] == d, "published_at_utc"]
             == pd.Timestamp("2024-01-14 17:00", tz="UTC")).all()
@@ -140,8 +140,8 @@ def test_no_leak_wind_solar_forecast_of_d_is_not_available():
 
 @pytest.mark.parametrize("dataset", ["generation_actual", "load_actual", "flows"])
 def test_no_leak_actuals_only_up_to_d_minus_2(dataset):
-    # Días 13, 14 y 15/01/2024: para D = 15 solo vale el 13 (cota conservadora, los
-    # reales de D-1 se revisan después y no se usan hasta verificar el retraso).
+    # Days 13, 14 and 15/01/2024: for D = 15 only the 13th counts (conservative bound,
+    # D-1 actuals are revised later and are not used until the delay is verified).
     d = date(2024, 1, 15)
     extra = f"<in_Domain.mRID>{ZONES['FR']}</in_Domain.mRID>" if dataset == "flows" else ""
     xml = gl_doc("2024-01-12T23:00Z", "2024-01-15T23:00Z", "PT60M", 72,

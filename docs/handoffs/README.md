@@ -1,8 +1,8 @@
-# Notas de traspaso
+# Handoff notes
 
-Una nota por tarea terminada (o abandonada), escrita por el agente que la hizo. Es lo que
-lee la siguiente sesión, que no recuerda nada.
+One note per finished (or abandoned) task, written by the agent that did it. It is what
+the next session, which remembers nothing, reads.
 
-- Nombre: `AAAA-MM-DD-<rol>-<tema>.md` (p. ej. `2026-12-02-data-esios-demand.md`).
-- Nunca edites la nota de otro: si algo cambió, escribe una nueva que la cite.
-- Plantilla: `_template.md` (o la skill `handoff`).
+- Name: `YYYY-MM-DD-<role>-<topic>.md` (e.g. `2026-12-02-data-esios-demand.md`).
+- Never edit someone else's note: if something changed, write a new one that cites it.
+- Template: `_template.md` (or the `handoff` skill).

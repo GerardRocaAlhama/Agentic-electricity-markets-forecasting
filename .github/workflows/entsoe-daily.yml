@@ -1,11 +1,11 @@
 name: ENTSO-E daily ingest
 
-# ENTSO-E (Reglamento UE 543/2013): previsión de carga de D+1 antes de las 10:00 de Madrid,
-# eólica/solar antes de las 18:00, precios ~13:00 y datos reales (revisables) después.
-# - probe: antes del cierre (07:30, 08:30, 09:30 UTC) registra si la previsión de mañana
-#   ya existe y hasta dónde llega la carga real de hoy, y guarda los valores vistos.
-# - update: a las 17:45 UTC baja los últimos días (ya con eólica/solar de mañana) y
-#   rellena con ENTSO-E los días que falten en OMIE.
+# ENTSO-E (EU Regulation 543/2013): D+1 load forecast before 10:00 Madrid time,
+# wind/solar before 18:00, prices ~13:00 and actuals (subject to revision) afterwards.
+# - probe: before the auction closes (07:30, 08:30, 09:30 UTC) records whether tomorrow's
+#   forecast already exists and how far today's actual load goes, and stores what it saw.
+# - update: at 17:45 UTC downloads the last few days (now with tomorrow's wind/solar) and
+#   fills any days missing from OMIE with ENTSO-E prices.
 on:
   schedule:
     - cron: "30 7 * * *"
@@ -15,12 +15,12 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "update, backfill o probe"
+        description: "update, backfill or probe"
         type: choice
         options: [update, backfill, probe]
         default: update
       start:
-        description: "Inicio del backfill (AAAA-MM-DD)"
+        description: "Backfill start (YYYY-MM-DD)"
         default: "2019-01-01"
 
 permissions:
@@ -44,11 +44,11 @@ jobs:
           cache: pip
       - run: pip install -e .
 
-      - name: Probe (¿está ya la previsión de mañana?)
+      - name: Probe (is tomorrow's forecast out yet?)
         if: (github.event_name == 'schedule' && github.event.schedule != '45 17 * * *') || inputs.mode == 'probe'
         run: python -m aem.data.entsoe probe
 
-      - name: Update (últimos 7 días + mañana)
+      - name: Update (last 7 days + tomorrow)
         if: (github.event_name == 'schedule' && github.event.schedule == '45 17 * * *') || inputs.mode == 'update'
         run: |
           python -m aem.data.entsoe update --days 7
@@ -60,13 +60,13 @@ jobs:
           python -m aem.data.entsoe backfill --start "${{ inputs.start }}"
           python -m aem.data.omie fill-gaps
 
-      - name: Commit de los datos procesados
+      - name: Commit processed data
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/processed/
           if git diff --cached --quiet; then
-            echo "Sin cambios"
+            echo "No changes"
             exit 0
           fi
           git commit -m "data: ENTSO-E $(date -u +%Y-%m-%dT%H:%M)"

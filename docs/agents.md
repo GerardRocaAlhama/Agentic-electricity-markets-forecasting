@@ -1,121 +1,121 @@
-# Organización de agentes
+# Agent organisation
 
-Cómo trabajan los agentes de Claude en este repo. La versión corta está en `CLAUDE.md`;
-aquí va el porqué y el flujo completo.
+How the Claude agents work in this repo. The short version is in `CLAUDE.md`; this file
+has the reasoning and the full workflow.
 
-## Principios
+## Principles
 
-1. **Un rol, una carpeta.** Cada agente solo escribe en lo suyo. Así dos sesiones en
-   paralelo no se pisan y cada PR es fácil de revisar.
-2. **El que escribe no se revisa.** El Critic es siempre una sesión nueva, sin el contexto
-   de quien escribió el código. Es lo que permite pillar las "trampas" (fugas de datos,
-   métricas infladas).
-3. **El estado vive en el repo, no en la sesión.** Las sesiones se cierran y se olvidan. Lo
-   que otra sesión necesite saber va en una nota de traspaso, en `docs/decisions.md` o en
-   el propio código y tests.
-4. **Pocas sesiones a la vez.** Con Claude Pro, como mucho 2–3 activas. Los subagentes
-   (`.claude/agents/`) gastan la misma cuota: úsalos para tareas acotadas, no por defecto.
+1. **One role, one folder.** Each agent only writes in its own area. That way two sessions
+   running in parallel do not step on each other and every PR is easy to review.
+2. **Authors do not review themselves.** The Critic is always a fresh session, without the
+   context of whoever wrote the code. That is what lets it catch the "cheats" (data
+   leakage, inflated metrics).
+3. **State lives in the repo, not in the session.** Sessions close and forget. Whatever
+   another session needs to know goes in a handoff note, in `docs/decisions.md` or in the
+   code and tests themselves.
+4. **Few sessions at a time.** With Claude Pro, 2–3 active at most. Subagents
+   (`.claude/agents/`) spend the same quota: use them for well-scoped tasks, not by default.
 
 ## Roles
 
-| Rol | Cuándo | Ficha | Entrega |
+| Role | When | Card | Delivers |
 |---|---|---|---|
-| Research | Una vez al principio (y puntualmente si surge una duda de método) | `.claude/agents/research.md` | `docs/research/literature-review.md` con qué modelos probar y en qué orden |
-| Data | Ahora, en paralelo a Research | `.claude/agents/data.md` | Un PR por fuente: ESIOS, ENTSO-E, Open-Meteo, consulta DuckDB |
-| Modeling | Cuando haya datos de al menos una fuente de previsiones | `.claude/agents/modeling.md` | Un PR por modelo o pieza del backtest |
-| Critic | En cada PR de Data o Modeling | `.claude/agents/critic.md` | Revisión en el PR (aprobar / pedir cambios) y, si hace falta, un PR con tests en `tests/leakage/` |
+| Research | Once at the start (and occasionally if a method question comes up) | `.claude/agents/research.md` | `docs/research/literature-review.md` with which models to try and in what order |
+| Data | Now, in parallel with Research | `.claude/agents/data.md` | One PR per source: ESIOS, ENTSO-E, Open-Meteo, DuckDB query |
+| Modeling | Once there is data from at least one forecast source | `.claude/agents/modeling.md` | One PR per model or piece of the backtest |
+| Critic | On every Data or Modeling PR | `.claude/agents/critic.md` | A review on the PR (approve / request changes) and, if needed, a PR with tests in `tests/leakage/` |
 
-Cada ficha de `.claude/agents/` sirve de dos formas:
+Each card in `.claude/agents/` works in two ways:
 
-- **Como hilo/sesión propia** (lo normal): abre una sesión y empieza con
-  "Actúa como el agente <rol> descrito en `.claude/agents/<rol>.md`. Tarea: ...".
-- **Como subagente** dentro de otra sesión (`Agent` con `subagent_type: <rol>`), para
-  encargos cortos. El Critic encaja bien así: una sesión de Modeling puede lanzar un Critic
-  limpio antes de abrir el PR, aunque la revisión oficial sigue siendo en sesión nueva.
+- **As its own thread/session** (the usual way): open a session and start with
+  "Act as the <role> agent described in `.claude/agents/<role>.md`. Task: ...".
+- **As a subagent** inside another session (`Agent` with `subagent_type: <role>`), for
+  short jobs. The Critic fits this well: a Modeling session can launch a clean Critic
+  before opening the PR, although the official review still happens in a fresh session.
 
-## Orden de trabajo
+## Order of work
 
 ```
 Research ─────────────► docs/research/literature-review.md ─┐
-Data: ESIOS → ENTSO-E → Open-Meteo → vista DuckDB ──────────┤
+Data: ESIOS → ENTSO-E → Open-Meteo → DuckDB view ───────────┤
                                                             ▼
-Modeling: naive → backtest → LEAR horario → forma intrahoraria → (otros según Research)
+Modeling: naive → backtest → hourly LEAR → intra-hour shape → (others per Research)
               ▲          ▲            ▲                ▲
-Critic:  revisa cada PR de Data y de Modeling antes del merge
+Critic:  reviews every Data and Modeling PR before merge
 ```
 
-1. Research y Data arrancan a la vez.
-2. Modeling empieza por el ingenuo y el backtest (solo necesitan OMIE), y añade regresores
-   según Data los vaya entregando.
-3. Ningún PR de Data o Modeling se fusiona sin la revisión del Critic.
+1. Research and Data start at the same time.
+2. Modeling starts with the naive and the backtest (they only need OMIE), and adds
+   regressors as Data delivers them.
+3. No Data or Modeling PR is merged without the Critic's review.
 
-## Propiedad de ficheros
+## File ownership
 
-| Ruta | Dueño | Notas |
+| Path | Owner | Notes |
 |---|---|---|
 | `src/aem/data/`, `tests/data/`, `tests/test_omie_parser.py` | Data | |
-| `data/processed/` | Data (y el Action diario) | Nadie más escribe parquets aquí |
-| `configs/*.yaml` → `sources` | Data | El resto de claves (`target`, fechas) son del humano |
-| `.github/workflows/omie-daily.yml` y nuevos de ingesta | Data | `ci.yml` es del humano |
+| `data/processed/` | Data (and the daily Action) | Nobody else writes parquets here |
+| `configs/*.yaml` → `sources` | Data | The other keys (`target`, dates) belong to the human |
+| `.github/workflows/omie-daily.yml` and new ingestion workflows | Data | `ci.yml` belongs to the human |
 | `src/aem/features/`, `src/aem/models/`, `src/aem/evaluation/` | Modeling | |
 | `tests/features/`, `tests/models/`, `tests/evaluation/` | Modeling | |
-| `results/`, `notebooks/` | Modeling | `results/` solo salidas pequeñas (CSV/JSON de métricas) |
-| `tests/leakage/` | Critic | En PRs propios, nunca dentro del PR que revisa |
-| `tests/tooling/` | Humano / coordinador | Tests de los hooks de `.claude/` |
+| `results/`, `notebooks/` | Modeling | `results/` only holds small outputs (metric CSV/JSON) |
+| `tests/leakage/` | Critic | In its own PRs, never inside the PR it reviews |
+| `tests/tooling/` | Human / coordinator | Tests for the `.claude/` hooks |
 | `docs/research/` | Research | |
-| `docs/decisions.md` | Todos | Solo añadir al final |
-| `docs/handoffs/` | Todos | Un fichero nuevo por tarea |
-| `CLAUDE.md`, `.claude/`, `docs/agents.md`, `pyproject.toml`, `README.md`, `ci.yml` | Humano / coordinador | Los agentes proponen cambios en su nota de traspaso |
+| `docs/decisions.md` | Everyone | Append only |
+| `docs/handoffs/` | Everyone | One new file per task |
+| `CLAUDE.md`, `.claude/`, `docs/agents.md`, `pyproject.toml`, `README.md`, `ci.yml` | Human / coordinator | Agents propose changes in their handoff note |
 
-Si un agente necesita cambiar algo que no es suyo (p. ej. Modeling necesita una columna
-nueva en un parquet), **no lo toca**: lo pide en su nota de traspaso, sección "Pido a
-otros", y el dueño lo hace en su propio PR.
+If an agent needs to change something it does not own (e.g. Modeling needs a new column
+in a parquet), **it does not touch it**: it asks in its handoff note, under "Requests to
+others", and the owner does it in their own PR.
 
-## Ficheros temporales
+## Temporary files
 
-- Cada rol usa `.scratch/<rol>/` (`.scratch/` está en `.gitignore`). Ahí van descargas de
-  prueba, CSVs intermedios, gráficos de exploración.
-- En sesiones en la nube el contenedor se borra al cerrar: lo que valga la pena se mueve a
-  su sitio definitivo y se sube en el PR.
-- Nada en `/tmp` ni fuera del repo.
+- Each role uses `.scratch/<role>/` (`.scratch/` is in `.gitignore`). Test downloads,
+  intermediate CSVs and exploration charts go there.
+- In cloud sessions the container is wiped on close: anything worth keeping is moved to
+  its final place and committed in the PR.
+- Nothing in `/tmp` or outside the repo.
 
-## Orden de escritura dentro de una tarea
+## Write order within a task
 
-1. Rama `<rol>/<tema>`.
-2. Exploración en `.scratch/<rol>/`.
-3. Código y tests en las carpetas del rol.
-4. Una línea en `docs/decisions.md` por cada cosa verificada o decidida.
-5. Nota de traspaso `docs/handoffs/AAAA-MM-DD-<rol>-<tema>.md` (skill `handoff`).
-6. `ruff check src tests` y `pytest` en verde.
-7. PR pequeño. El cuerpo enlaza la nota de traspaso.
-8. Critic en sesión nueva: skill `leakage-audit` + `/code-review`.
+1. Branch `<role>/<topic>`.
+2. Exploration in `.scratch/<role>/`.
+3. Code and tests in the role's folders.
+4. One line in `docs/decisions.md` for each thing verified or decided.
+5. Handoff note `docs/handoffs/YYYY-MM-DD-<role>-<topic>.md` (skill `handoff`).
+6. `ruff check src tests` and `pytest` green.
+7. Small PR. The body links the handoff note.
+8. Critic in a fresh session: skill `leakage-audit` + `/code-review`.
 
-## Skills y comandos
+## Skills and commands
 
-Del proyecto (`.claude/skills/`):
+Project skills (`.claude/skills/`):
 
-| Skill | Quién | Para qué |
+| Skill | Who | What for |
 |---|---|---|
-| `handoff` | Todos | Escribir la nota de traspaso al cerrar una tarea |
-| `add-data-source` | Data | Checklist para añadir una fuente (crudo, limpieza, `published_at_utc`, tests, parquet) |
-| `leakage-audit` | Critic | Auditoría de fugas y de métricas antes de aprobar un PR |
+| `handoff` | Everyone | Write the handoff note when closing a task |
+| `add-data-source` | Data | Checklist for adding a source (raw, cleaning, `published_at_utc`, tests, parquet) |
+| `leakage-audit` | Critic | Leakage and metrics audit before approving a PR |
 
-Integrados de Claude Code:
+Built into Claude Code:
 
-| Comando | Cuándo |
+| Command | When |
 |---|---|
-| `/code-review` | Critic, en cada PR (nivel `medium` por defecto; `high` en PRs de backtest) |
-| `/security-review` | PRs que tocan workflows, descargas o manejo de claves |
-| `/simplify` | Opcional, el autor antes de abrir un PR grande |
-| `/fewer-permission-prompts` | De vez en cuando, para ampliar la lista de permisos con lo que se repite |
+| `/code-review` | Critic, on every PR (`medium` level by default; `high` on backtest PRs) |
+| `/security-review` | PRs that touch workflows, downloads or key handling |
+| `/simplify` | Optional, by the author before opening a large PR |
+| `/fewer-permission-prompts` | Now and then, to extend the permission list with what keeps repeating |
 
-## Permisos
+## Permissions
 
-`.claude/settings.json` (en git) preaprueba lo seguro y repetitivo: leer y buscar,
-`pytest`, `ruff`, `make test/lint/ingest`, `python -m aem...`, git sin reescritura de
-historia y las webs de datos y papers. Bloquea leer `.env`, imprimir el entorno, `git push
---force`, `git reset --hard` y `rm -rf`. Lo demás pregunta.
+`.claude/settings.json` (in git) pre-approves what is safe and repetitive: reading and
+searching, `pytest`, `ruff`, `make test/lint/ingest`, `python -m aem...`, git without
+history rewriting, and the data and paper websites. It blocks reading `.env`, printing the
+environment, `git push --force`, `git reset --hard` and `rm -rf`. Everything else asks.
 
-El hook `.claude/hooks/block_secrets.py` revisa cada comando de Bash y para los que
-mostrarían claves (`cat .env`, `printenv`, `echo $ESIOS_API_KEY`...). Ajustes personales
-van en `.claude/settings.local.json` (no va a git).
+The hook `.claude/hooks/block_secrets.py` checks every Bash command and stops those that
+would reveal keys (`cat .env`, `printenv`, `echo $ESIOS_API_KEY`...). Personal settings
+go in `.claude/settings.local.json` (not in git).
