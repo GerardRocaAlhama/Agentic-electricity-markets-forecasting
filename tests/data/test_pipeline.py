@@ -71,3 +71,9 @@ def test_failure_message_hides_exception_text(monkeypatch, capsys):
     pipeline.execute([pipeline.Step("entsoe", ("update",))])
     out = capsys.readouterr().out
     assert "securityToken" not in out and "RuntimeError" in out
+
+
+def test_secrets_status_reports_presence_only():
+    status = pipeline.secrets_status({"ENTSOE_API_KEY": "abc", "ESIOS_API_KEY": "  "})
+    assert status == {"ENTSOE_API_KEY": True, "ESIOS_API_KEY": False}
+    assert "abc" not in repr(status)
