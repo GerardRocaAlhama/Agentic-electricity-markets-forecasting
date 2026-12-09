@@ -10,6 +10,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Live forecasts in results/live/forecasts/ are write-once: no PR or push may modify,
+      # delete or rename one (adding new files is fine).
+      - name: Stored live forecasts are unchanged
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            range="origin/${{ github.base_ref }}...HEAD"
+          elif [ "${{ github.event.before }}" = "0000000000000000000000000000000000000000" ]; then
+            range="HEAD~1..HEAD"
+          else
+            range="${{ github.event.before }}..${{ github.sha }}"
+          fi
+          changed=$(git diff --name-status --diff-filter=MDR "$range" -- results/live/forecasts)
+          if [ -n "$changed" ]; then
+            echo "::error::Stored live forecasts are write-once. Changed in $range:"
+            echo "$changed"
+            exit 1
+          fi
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"

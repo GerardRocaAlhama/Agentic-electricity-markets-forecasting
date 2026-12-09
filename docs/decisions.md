@@ -116,6 +116,24 @@ One line per decision: date, what, why. Anything unverified is marked "pending".
   and 21:30 UTC on 2026-12-08). The API only returns the last version, so the stored
   `entsoe_load_forecast` can hold values revised after the 12:00 cut-off. Modeling should
   treat it as a small leak risk until the probe snapshots measure the size of the change.
+- 2026-12-09 · Live forecast: every morning at 08:00 UTC (retry 09:00) the workflow
+  `forecast-daily.yml` forecasts tomorrow with every model in `src/aem/models/registry.py`,
+  before the gate closure (12:00 Madrid of D-1; at 09:00 UTC in summer there is still 1 h
+  of margin). Forecasts are stored write-once in `results/live/forecasts/`, one parquet per
+  model and day, and scored after every OMIE ingest. rMAE is computed pairwise against
+  `naive_similar_day` (periods both forecast), so adding a model never changes the others'
+  scores. Nothing is back-filled: the live scoreboard starts on 2026-12-10.
+- 2026-12-09 · **Corrects** the line above: the live forecast runs at 07:17 UTC with retries
+  at 08:17 and 08:47 (GitHub delays `:00` crons the most). If a model cannot forecast, the
+  job runs the OMIE update itself and retries. The clock is checked again before each file
+  is written, and `ci.yml` fails any PR or push that modifies a stored forecast.
+- 2026-12-09 · **Corrects** the two lines above on timing: GitHub started this repo's
+  scheduled runs 8-13 h late, so the live forecast now runs **hourly at minute 47** (and
+  after every data-pipeline run) and forecasts every delivery day whose gate is still open
+  (tomorrow and the day after), with only the models not stored yet. A model whose inputs
+  for D are not published yet must raise `InsufficientHistoryError` and is retried next
+  hour; a missing model fails the run only within 3 h of the gate. The job no longer runs
+  the OMIE update itself (the hourly data pipeline does).
 - 2026-12-09 · Modeling: audit of the merged LEAR and backtest (and of open PR #9, intra-hour
   shape). No leakage found: every model gets the history filtered by `available_as_of`,
   `check_no_leakage` runs every day, models also drop D and later themselves, and a shock
