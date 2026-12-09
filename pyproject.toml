@@ -20,6 +20,8 @@ models = ["scikit-learn>=1.4", "epftoolbox @ git+https://github.com/jeslago/epft
 entsoe = ["entsoe-py>=0.6"]
 viz = ["matplotlib>=3.8"]
 lear = ["scikit-learn>=1.4"]
+# LightGBM quantile model (aem.models.gbm). Optional: the other models do not need it.
+gbm = ["scikit-learn>=1.4", "lightgbm>=4.0"]
 
 [project.scripts]
 aem-omie = "aem.data.omie:main"

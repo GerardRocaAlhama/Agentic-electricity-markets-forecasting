@@ -134,6 +134,35 @@ One line per decision: date, what, why. Anything unverified is marked "pending".
   for D are not published yet must raise `InsufficientHistoryError` and is retried next
   hour; a missing model fails the run only within 3 h of the gate. The job no longer runs
   the OMIE update itself (the hourly data pipeline does).
+- 2026-12-09 · Modeling: audit of the merged LEAR and backtest (and of open PR #9, intra-hour
+  shape). No leakage found: every model gets the history filtered by `available_as_of`,
+  `check_no_leakage` runs every day, models also drop D and later themselves, and a shock
+  test on real data (prices of D and later × −30, 2026-11-20) leaves `lear_load`, `lgbm`
+  and `mlp` forecasts unchanged. Window lengths, lags and network/boosting settings are
+  fixed a priori from the literature; nothing is tuned on 2023 or on the test yet.
+- 2026-12-09 · Modeling: the ENTSO-E load forecast for D (published 10:00 Madrid on D-1) is
+  the first exogenous input (`lear_load`, `lgbm`, `mlp`). A delivery day only enters if
+  **all** its rows were published before the cutoff of the target day
+  (`aem.features.exog.AsOfDailyMatrix`). If the load forecast for D is missing the models
+  raise `InsufficientHistoryError` (no silent fallback); the live job retries hourly.
+- 2026-12-09 · Modeling: `lgbm` and `mlp` use a 728-day window and are retrained every 7
+  days (inputs rebuilt daily); LEAR variants stay on daily recalibration. `lgbm` predicts
+  quantiles 0.1/0.5/0.9 and its point forecast is the median. The `ensemble` is the median
+  of `lear_load`, `lgbm` and `mlp`, chosen a priori.
+- 2026-12-09 · Modeling: following the Data finding above (the stored ENTSO-E load forecast
+  is the last version and can include revisions made after the 12:00 cutoff), the backtest
+  gains of `lear_load`, `lgbm`, `mlp` and `ensemble` over `lear_prices` are **provisional**:
+  part of them could come from those revisions. Live forecasts are not affected (they only
+  see what is in the parquet at run time). To be re-measured once the probe snapshots give
+  the size of the revisions; `lear_prices` (rMAE 0.715) is unaffected.
+- 2026-12-09 · Modeling (after the Critic review of PR 13): the backtest load forecast is the
+  latest ENTSO-E version, not the one that existed at the cutoff. Revisions after the cutoff
+  measured at 0.24-0.82 % mean absolute against the first probe snapshot. Sensitivity
+  (LEAR, 2025-12 to 2026-11, MAE): no load 18.96, stored 18.58, stored + revision-sized
+  noise 18.56, actual load 18.42. The load gain stands; this replaces the "provisional"
+  wording above. LightGBM intervals stay out of the daily report until conformal
+  recalibration. The `mlp` stays in the ensemble: removing it after seeing the test would
+  make the ensemble result no longer out-of-sample.
 - 2026-12-09 · ESIOS verified with real downloads from GitHub Actions (key in GitHub
   Secrets): API `api.esios.ree.es/indicators/<id>` with header `x-api-key`; values carry
   `datetime_utc` and `geo_id` (8741 = Península). REE's day-ahead forecasts are 1775
