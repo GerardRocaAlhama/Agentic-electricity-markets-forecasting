@@ -22,9 +22,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "auto (what is due), refresh (every source) or backfill (date range)"
+        description: "auto (what is due), refresh (every source), backfill (date range) or esios-discover (print ESIOS indicators, changes nothing)"
         type: choice
-        options: [auto, refresh, backfill]
+        options: [auto, refresh, backfill, esios-discover]
         default: auto
       sources:
         description: "Backfill only: omie, entsoe, meteo (comma-separated)"
@@ -41,7 +41,8 @@ permissions:
   issues: write
 
 concurrency:
-  group: data-pipeline
+  # esios-discover only reads, so it does not wait behind (or cancel) ingest runs.
+  group: data-pipeline${{ inputs.mode == 'esios-discover' && '-esios' || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -70,12 +71,16 @@ jobs:
           case "$MODE" in
             auto)     python -m aem.data.pipeline run ;;
             refresh)  python -m aem.data.pipeline run --force ;;
+            esios-discover)
+                      python -m aem.data.esios discover
+                      python -m aem.data.esios sample ;;
             backfill) python -m aem.data.pipeline backfill --sources "$SOURCES" \
                         --start "$START" ${END:+--end "$END"} ;;
           esac
 
       - name: Data-quality check
         id: quality
+        if: inputs.mode != 'esios-discover'
         run: |
           set +e
           python -m aem.data.quality check --against-git HEAD --log-revisions \
@@ -86,7 +91,7 @@ jobs:
           exit 0
 
       - name: Commit processed data
-        if: steps.quality.outputs.code != '2'
+        if: inputs.mode != 'esios-discover' && steps.quality.outputs.code != '2'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -104,7 +109,7 @@ jobs:
           exit 1
 
       - name: Report status in a GitHub issue
-        if: always()
+        if: always() && inputs.mode != 'esios-discover'
         env:
           GH_TOKEN: ${{ github.token }}
           INGEST: ${{ steps.ingest.outcome }}
@@ -136,7 +141,7 @@ jobs:
           fi
 
       - name: Fail the run if anything failed
-        if: steps.ingest.outcome != 'success' || steps.quality.outputs.code != '0'
+        if: inputs.mode != 'esios-discover' && (steps.ingest.outcome != 'success' || steps.quality.outputs.code != '0')
         run: |
           echo "::error::Ingest: ${{ steps.ingest.outcome }}, quality exit code: ${{ steps.quality.outputs.code }}. See the run summary."
           exit 1
