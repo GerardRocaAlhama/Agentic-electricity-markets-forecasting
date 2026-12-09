@@ -109,7 +109,7 @@ class Spec:
     """How to load and check one processed dataset."""
 
     name: str
-    source: str  # module that ingests it: omie, entsoe or meteo
+    source: str  # module that ingests it: omie, entsoe, esios or meteo
     path: Path
     series: tuple[str, ...]  # columns that identify one time series
     unique: tuple[str, ...]
@@ -188,6 +188,14 @@ def default_specs(processed: Path = PROCESSED_DIR) -> dict[str, Spec]:
              unique=("from_zone", "to_zone", "delivery_start_utc", "resolution_min"),
              values=("flow_mw",), ranges={"flow_mw": (0, 15_000)},
              freshness=ACTUALS_FRESH, actual=True, loader=_read_entsoe),
+        Spec("esios_forecast_d1", "esios", processed / "esios_forecast_d1",
+             series=("zone",), unique=("zone", "delivery_start_utc", "resolution_min"),
+             values=("demand_mw", "wind_mw", "solar_pv_mw"),
+             ranges={"demand_mw": (10_000, 55_000), "wind_mw": (0, 35_000),
+                     "solar_pv_mw": (0, 45_000)},
+             # REE's D+1 run: observed 10:50 Madrid on D-1.
+             freshness=Freshness(1, time(11, 0), time(13, 0)), forecast=True,
+             loader=_read_entsoe),
         Spec("meteo_forecast", "meteo", processed / "meteo_forecast",
              series=("location", "lead_days"),
              unique=("location", "lead_days", "model", "delivery_start_utc"),
@@ -582,7 +590,9 @@ def run_checks(specs: dict[str, Spec], cfg: Config, now: datetime,
             try:
                 frames[name] = spec.load()
             except FileNotFoundError as exc:
-                issues.append(Issue(ERROR, name, "schema", f"dataset not found: {exc}"))
+                # Not blocking: a source that has never been ingested must not stop the
+                # other sources' data from being committed.
+                issues.append(Issue(ERROR, name, "missing", f"dataset not found: {exc}"))
                 continue
         df = frames[name]
         schema = check_schema(spec, df)

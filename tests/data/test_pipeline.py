@@ -18,10 +18,18 @@ def test_nothing_due_nothing_runs():
     assert pipeline.plan([], NIGHT) == []
 
 
-def test_probe_only_before_gate_closure():
-    assert names(pipeline.plan([], MORNING)) == [("entsoe", ("probe",))]
-    noon = datetime(2026, 12, 9, 11, 0, tzinfo=UTC)  # 12:00 Madrid: closed
-    assert pipeline.plan([], noon) == []
+def test_probe_windows():
+    # ENTSO-E probe only before the gate; ESIOS probe from 08:00 to 20:00 Madrid.
+    assert names(pipeline.plan([], MORNING)) == [("entsoe", ("probe",)), ("esios", ("probe",))]
+    noon = datetime(2026, 12, 9, 11, 0, tzinfo=UTC)  # 12:00 Madrid: gate closed
+    assert names(pipeline.plan([], noon)) == [("esios", ("probe",))]
+    evening = datetime(2026, 12, 9, 19, 0, tzinfo=UTC)  # 20:00 Madrid
+    assert pipeline.plan([], evening) == []
+
+
+def test_esios_update_when_due():
+    assert names(pipeline.plan(["esios_forecast_d1"], NIGHT)) == [
+        ("esios", ("update", "--days", "7"))]
 
 
 def test_only_due_entsoe_datasets_are_updated_then_gaps_filled():
@@ -43,7 +51,7 @@ def test_omie_and_meteo():
 
 def test_force_runs_every_source():
     sources = {s.name for s in pipeline.plan([], NIGHT, force=True)}
-    assert sources == {"omie", "entsoe", "meteo"}
+    assert sources == {"omie", "entsoe", "esios", "meteo"}
 
 
 def test_failed_step_does_not_stop_the_rest(monkeypatch):

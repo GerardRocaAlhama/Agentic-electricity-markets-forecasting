@@ -27,8 +27,8 @@ on:
         options: [auto, refresh, backfill, esios-discover]
         default: auto
       sources:
-        description: "Backfill only: omie, entsoe, meteo (comma-separated)"
-        default: "omie,entsoe,meteo"
+        description: "Backfill only: omie, entsoe, esios, meteo (comma-separated)"
+        default: "omie,entsoe,esios,meteo"
       start:
         description: "Backfill only: first day (YYYY-MM-DD)"
         default: "2026-01-01"
@@ -41,8 +41,9 @@ permissions:
   issues: write
 
 concurrency:
-  # esios-discover only reads, so it does not wait behind (or cancel) ingest runs.
-  group: data-pipeline${{ inputs.mode == 'esios-discover' && '-esios' || '' }}
+  # One queue per branch (a test run on a branch never blocks main); esios-discover only
+  # reads, so it does not wait behind ingest runs either.
+  group: data-pipeline-${{ github.ref_name }}${{ inputs.mode == 'esios-discover' && '-esios' || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -73,7 +74,7 @@ jobs:
             refresh)  python -m aem.data.pipeline run --force ;;
             esios-discover)
                       python -m aem.data.esios discover
-                      python -m aem.data.esios sample 460 541 542 1775 1777 1779 10358 2563 ;;
+                      python -m aem.data.esios sample 460 541 542 1775 1777 1779 ;;
             backfill) python -m aem.data.pipeline backfill --sources "$SOURCES" \
                         --start "$START" ${END:+--end "$END"} ;;
           esac
@@ -109,7 +110,8 @@ jobs:
           exit 1
 
       - name: Report status in a GitHub issue
-        if: always() && inputs.mode != 'esios-discover'
+        # Alerts only for main: a test run on a branch must not open issues.
+        if: always() && inputs.mode != 'esios-discover' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
           INGEST: ${{ steps.ingest.outcome }}

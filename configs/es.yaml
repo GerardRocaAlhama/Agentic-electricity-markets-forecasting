@@ -36,4 +36,7 @@ sources:
       cordoba: {lat: 37.8882, lon: -4.7794}
       murcia: {lat: 37.9922, lon: -1.1307}
   esios:
-    processed: data/processed/esios_forecasts.parquet  # waiting for the API token
+    # REE's D+1 forecasts (indicators 1775 demand, 1777 wind, 1779 solar PV), hourly,
+    # peninsular, published ~10:50 Madrid on D-1. One parquet per month.
+    processed: data/processed/esios_forecast_d1/
+    probe: data/processed/esios_publication_probe.csv
