@@ -18,6 +18,14 @@ identificable). Todo en la escala transformada.
 
 Si la ventana pide más días de los que hay (p. ej. 1456 días en 2022), se usa lo que haya;
 una ventana con menos de ``min_train_days`` muestras no participa en la media.
+
+Exogenous variant (``lear_load``)
+---------------------------------
+With ``load`` (an :class:`aem.features.exog.AsOfDailyMatrix` of the ENTSO-E load
+forecast), 48 inputs are added: the load forecast for D and for D-1 (24 local hours each),
+as in the epftoolbox LEAR. The matrix is filtered "as of" the cutoff of D, so only
+forecasts published before 12:00 Madrid on D-1 are used. Load inputs get their own
+median/MAD + asinh transform, fitted on the training window only.
 """
 
 from __future__ import annotations
@@ -30,6 +38,8 @@ import pandas as pd
 from sklearn.exceptions import ConvergenceWarning
 from sklearn.linear_model import LassoLarsIC
 
+from aem.features.daily_design import daily_design
+from aem.features.exog import AsOfDailyMatrix
 from aem.features.price_lags import (
     HOURS,
     MADRID,
@@ -108,13 +118,17 @@ class LEAR:
         price_col: str = "price_es",
         lags: tuple[int, ...] = PRICE_LAGS,
         min_train_days: int = 28,
-        name: str = "lear_prices",
+        name: str | None = None,
+        load: AsOfDailyMatrix | None = None,
+        load_shifts: tuple[int, ...] = (0, 1),
     ) -> None:
         self.windows = windows
         self.price_col = price_col
         self.lags = lags
         self.min_train_days = min_train_days
-        self.name = name
+        self.load = load
+        self.load_shifts = load_shifts
+        self.name = name or ("lear_prices" if load is None else "lear_load")
 
     def fit(self, history: pd.DataFrame) -> LEAR:
         # El ajuste depende del día objetivo (ventana hasta D-1): se hace en predict.
@@ -126,6 +140,8 @@ class LEAR:
         mat = mat[mat.index < day]  # defensa extra: nada del propio día ni posterior
         if mat.empty:
             raise InsufficientHistoryError(f"Sin precios antes de {day}")
+        if self.load is not None:
+            return self._predict_hourly_exog(mat, day)
         mat.loc[day] = np.nan  # fila del día objetivo: solo para construir sus retardos
         days, x_all, y_all = _design(mat.sort_index(), self.lags)
         x_target = self._target_inputs(mat, day)
@@ -143,6 +159,26 @@ class LEAR:
             raise InsufficientHistoryError(f"Ninguna ventana con datos suficientes para {day}")
         return np.mean(preds, axis=0)
 
+    def _predict_hourly_exog(self, mat: pd.DataFrame, day: date) -> np.ndarray:
+        """Same ensemble of windows, with the load forecast (as of the cutoff) as input."""
+        load = self.load.as_of(day)
+        design = daily_design(mat, day, self.lags, {"load": (load, self.load_shifts)})
+        if design.x_target is None:
+            raise InsufficientHistoryError(f"Missing price lags or load forecast for {day}")
+        n_price = 24 * len(self.lags)
+        n_load = 24 * len(self.load_shifts)
+        preds = []
+        for w in self.windows:
+            start = pd.Timestamp(day - timedelta(days=w))
+            sel = (design.days >= start) & (design.days < pd.Timestamp(day))
+            if sel.sum() < self.min_train_days:
+                continue
+            preds.append(self._fit_predict(design.x[sel], design.y[sel], design.x_target,
+                                           n_load=n_load, n_price=n_price))
+        if not preds:
+            raise InsufficientHistoryError(f"Ninguna ventana con datos suficientes para {day}")
+        return np.mean(preds, axis=0)
+
     def predict(self, history: pd.DataFrame, target_utc: pd.DatetimeIndex) -> pd.Series:
         (day,) = set(target_utc.tz_convert(MADRID).date)
         return to_target_slots(self.predict_hourly(history, day), target_utc)
@@ -151,14 +187,21 @@ class LEAR:
         prices = lagged_inputs(mat, day, self.lags)
         return None if prices is None else np.concatenate([prices, weekday_dummies(day)])
 
-    def _fit_predict(self, x: np.ndarray, y: np.ndarray, x_target: np.ndarray) -> np.ndarray:
-        n_price = 24 * len(self.lags)
+    def _fit_predict(self, x: np.ndarray, y: np.ndarray, x_target: np.ndarray,
+                     n_load: int = 0, n_price: int | None = None) -> np.ndarray:
+        """Fits the 24 hourly Lasso on one window. Columns: prices, [load], dummies."""
+        n_price = 24 * len(self.lags) if n_price is None else n_price
         tf = _Asinh(y.ravel())
         xt = x.copy()
         xt[:, :n_price] = tf.forward(x[:, :n_price])
         yt = tf.forward(y)
         x_new = x_target.copy()
         x_new[:n_price] = tf.forward(x_target[:n_price])
+        if n_load:
+            lo = slice(n_price, n_price + n_load)
+            tf_load = _Asinh(x[:, lo].ravel())  # training window only
+            xt[:, lo] = tf_load.forward(x[:, lo])
+            x_new[lo] = tf_load.forward(x_target[lo])
         noise = _noise_variances(xt, yt)
         out = np.empty(24)
         for h in HOURS:

@@ -29,6 +29,11 @@ from aem.models.base import InsufficientHistoryError, Model
 PRICE_PUBLICATION_LOCAL_HOUR = 13
 
 
+def quantile_column(q: float) -> str:
+    """Column name of a quantile forecast in the backtest output (0.1 -> ``q10``)."""
+    return f"q{round(q * 100):02d}"
+
+
 class LeakageError(RuntimeError):
     """El histórico entregado a un modelo contiene información posterior al corte."""
 
@@ -76,6 +81,9 @@ def run_backtest(
     trae ``published_at_utc`` se añade con la regla de publicación de OMIE. Los días sin
     precios reales (o en los que el modelo no puede predecir por falta de referencia) se
     saltan y se registran con ``forecast`` NaN para no ocultarlos.
+
+    Models with ``predict_quantiles`` (probabilistic) are called once; their median is the
+    ``forecast`` and the other quantiles go to extra columns (``q10``, ``q90``...).
     """
     models = list(models)
     if "published_at_utc" not in prices.columns:
@@ -92,22 +100,31 @@ def run_backtest(
             check_no_leakage(history, day)
             target_utc = pd.DatetimeIndex(target["delivery_start_utc"])
             for model in models:
+                quantiles = None
                 try:
-                    fc = model.fit(history).predict(history, target_utc)
+                    model.fit(history)
+                    if hasattr(model, "predict_quantiles"):
+                        quantiles = model.predict_quantiles(history, target_utc)
+                        fc = quantiles[0.5]
+                    else:
+                        fc = model.predict(history, target_utc)
                 except InsufficientHistoryError:
                     fc = pd.Series(float("nan"), index=target_utc)
-                frames.append(
-                    pd.DataFrame(
-                        {
-                            "delivery_start_utc": target_utc,
-                            "delivery_date": day,
-                            "model": model.name,
-                            "forecast": fc.reindex(target_utc).to_numpy(),
-                            "actual": target[price_col].to_numpy(),
-                            "published_at_utc": cutoff_utc(day),
-                        }
-                    )
+                frame = pd.DataFrame(
+                    {
+                        "delivery_start_utc": target_utc,
+                        "delivery_date": day,
+                        "model": model.name,
+                        "forecast": fc.reindex(target_utc).to_numpy(),
+                        "actual": target[price_col].to_numpy(),
+                        "published_at_utc": cutoff_utc(day),
+                    }
                 )
+                if quantiles is not None:
+                    for q in quantiles.columns:
+                        if q != 0.5:
+                            frame[quantile_column(q)] = quantiles[q].reindex(target_utc).to_numpy()
+                frames.append(frame)
         day += timedelta(days=1)
     if not frames:
         return pd.DataFrame(

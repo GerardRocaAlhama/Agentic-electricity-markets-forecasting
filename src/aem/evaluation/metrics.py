@@ -150,3 +150,26 @@ def dm_table(forecasts: pd.DataFrame, reference_model: str, hac_lags: int = 7) -
         rows.append({"model": model, "vs": reference_model, "dm_stat": stat, "p_value": p,
                      "n_days": len(losses), "hac_lags": hac_lags})
     return pd.DataFrame(rows)
+
+
+def pinball(y: np.ndarray, q_forecast: np.ndarray, q: float) -> float:
+    """Mean pinball (quantile) loss of the ``q`` quantile forecast, in EUR/MWh."""
+    diff = np.asarray(y, dtype=float) - np.asarray(q_forecast, dtype=float)
+    return float(np.mean(np.maximum(q * diff, (q - 1) * diff)))
+
+
+def interval_metrics(y: np.ndarray, lo: np.ndarray, hi: np.ndarray, nominal: float
+                     ) -> dict[str, float]:
+    """Empirical coverage, mean width and Winkler score of a central ``nominal`` interval.
+
+    Winkler = width + (2 / alpha) * distance outside the interval, with
+    ``alpha = 1 - nominal``. Lower is better; it rewards narrow intervals only if they
+    still cover.
+    """
+    y, lo, hi = (np.asarray(a, dtype=float) for a in (y, lo, hi))
+    alpha = 1 - nominal
+    width = hi - lo
+    penalty = (2 / alpha) * (np.maximum(lo - y, 0) + np.maximum(y - hi, 0))
+    return {"nominal": nominal, "coverage": float(np.mean((y >= lo) & (y <= hi))),
+            "mean_width": float(np.mean(width)), "winkler": float(np.mean(width + penalty)),
+            "n": int(len(y))}
