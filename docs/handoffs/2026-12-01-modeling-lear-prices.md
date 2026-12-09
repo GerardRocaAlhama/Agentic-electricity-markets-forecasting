@@ -1,45 +1,45 @@
-# Modeling · LEAR horario solo con precios · 2026-12-01
+# Modeling · hourly price-only LEAR · 2026-12-01
 
-**Estado:** terminado
-**Rama / PR:** `claude/project-thread-susxbr` (impuesta por la sesión) · PR pendiente
+**Status:** done
+**Branch / PR:** `claude/project-thread-susxbr` (set by the session) · PR pending
 
-## Qué hice
+## What I did
 
-- `src/aem/features/price_lags.py`: matriz día local × 24 h (cambios de hora normalizados
-  con datos del propio día), retardos, dummies y reparto de 24 previsiones a los periodos
-  reales del día (23/24/25 h o 92/96/100 cuartos).
-- `src/aem/models/lear.py`: LEAR-ens (ventanas 56/84/728/1456), asinh con mediana/MAD de
-  la ventana, LassoLarsIC por hora. Filtra `mat.index < day` aunque el histórico traiga D.
-- `src/aem/evaluation/run_lear.py`: backtest 2022-2026 en bloques paralelos (cada bloque
-  llama a `run_backtest` con el corte de siempre) y 15 min repitiendo la hora.
-- `src/aem/evaluation/plots.py`: gráficos reutilizables.
-- `results/lear_prices/` (tablas, DM, metadatos, gráficos y README).
+- `src/aem/features/price_lags.py`: local day × 24 h matrix (DST changes normalised with
+  data from the same day), lags, dummies and the spread of 24 forecasts over the day's
+  actual periods (23/24/25 h or 92/96/100 quarters).
+- `src/aem/models/lear.py`: LEAR-ens (windows 56/84/728/1456), asinh with the window's
+  median/MAD, LassoLarsIC per hour. Filters `mat.index < day` even if the history contains D.
+- `src/aem/evaluation/run_lear.py`: 2022-2026 backtest in parallel blocks (each block
+  calls `run_backtest` with the usual cutoff) and 15 min by repeating the hour.
+- `src/aem/evaluation/plots.py`: reusable charts.
+- `results/lear_prices/` (tables, DM, metadata, charts and README).
 
-## Qué verifiqué con datos reales
+## What I verified with real data
 
-- 0 previsiones vacías en 1.795 días horarios y 365 a 15 min.
-- rMAE horario 0,67-0,75 en todos los años 2022-2026; a 15 min 0,765, peor forma que D-1.
+- 0 empty forecasts over 1,795 hourly days and 365 at 15 min.
+- Hourly rMAE 0.67-0.75 in every year 2022-2026; 0.765 at 15 min, with worse shape than D-1.
 
-## Disponibilidad de los datos (solo Data y Modeling)
+## Data availability (Data and Modeling only)
 
-| Variable | Fuente | Publicada (UTC) | ¿Disponible a las 12:00 CET de D-1? | Test |
+| Variable | Source | Published (UTC) | Available at 12:00 CET on D-1? | Test |
 |---|---|---|---|---|
-| Precios ES de D-1, D-2, D-3, D-7 | OMIE | 13:00 Madrid del día previo a su entrega | sí | `tests/models/test_lear.py::test_lear_ignores_prices_of_d_and_later`, `::test_lear_drops_rows_of_d_even_if_given`, `tests/features/test_price_lags.py::test_lagged_inputs_never_read_the_day_itself` |
-| Dummies de día de la semana | calendario | — | sí | — |
+| ES prices of D-1, D-2, D-3, D-7 | OMIE | 13:00 Madrid on the day before delivery | yes | `tests/models/test_lear.py::test_lear_ignores_prices_of_d_and_later`, `::test_lear_drops_rows_of_d_even_if_given`, `tests/features/test_price_lags.py::test_lagged_inputs_never_read_the_day_itself` |
+| Day-of-week dummies | calendar | — | yes | — |
 
-## Qué queda / riesgos
+## What is left / risks
 
-- Mediana/MAD comunes a entradas y salida, calculadas con los precios objetivo de la
-  ventana (todas anteriores a D). La variante de epftoolbox normaliza cada columna.
-- ~2,4 s por día en un núcleo: el reentreno diario en Actions cabe sin problema; el
-  backtest completo, no (se corre en local).
-- Siguiente: `models/intrahour.py` (forma de los cuartos) y luego LEAR con exógenas.
+- Median/MAD shared by inputs and output, computed on the window's target prices (all
+  before D). The epftoolbox variant normalises each column separately.
+- ~2.4 s per day on one core: daily retraining on Actions fits easily; the full backtest
+  does not (it runs locally).
+- Next: `models/intrahour.py` (quarter shape) and then LEAR with exogenous inputs.
 
-## Pido a otros
+## Requests to others
 
-- Nada.
+- None.
 
-## Cómo reproducir
+## How to reproduce
 
 ```bash
 pip install -e ".[dev,lear,viz]"

@@ -1,4 +1,4 @@
-"""Tests de la matriz diaria de precios y del reparto a los periodos del día objetivo."""
+"""Tests for the daily price matrix and the spread to the target day's periods."""
 
 from datetime import date, timedelta
 
@@ -50,7 +50,7 @@ def test_quarters_are_averaged_per_hour():
     df = frame([date(2025, 12, 10)], minutes=15)
     df["price_es"] = np.arange(len(df), dtype=float)
     mat = daily_matrix(df)
-    assert mat.loc[date(2025, 12, 10), 0] == 1.5  # media de 0, 1, 2, 3
+    assert mat.loc[date(2025, 12, 10), 0] == 1.5  # mean of 0, 1, 2, 3
 
 
 def test_incomplete_day_is_dropped():
@@ -64,7 +64,7 @@ def test_lagged_inputs_never_read_the_day_itself():
     x = lagged_inputs(mat, date(2025, 12, 10))
     assert x is not None and len(x) == 96
     assert x[0] == 900 and x[24] == 800 and x[48] == 700 and x[72] == 300
-    assert lagged_inputs(mat, date(2025, 12, 5)) is None  # falta D-7
+    assert lagged_inputs(mat, date(2025, 12, 5)) is None  # D-7 missing
 
 
 def test_to_target_slots_handles_dst_days():

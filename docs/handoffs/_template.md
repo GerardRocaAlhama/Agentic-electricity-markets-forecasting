@@ -1,31 +1,31 @@
-# <rol> · <tema> · AAAA-MM-DD
+# <role> · <topic> · YYYY-MM-DD
 
-**Estado:** terminado | a medias | bloqueado
-**Rama / PR:** `<rol>/<tema>` · #<n>
+**Status:** done | partial | blocked
+**Branch / PR:** `<role>/<topic>` · #<n>
 
-## Qué hice
+## What I did
 
 - ...
 
-## Qué verifiqué con datos reales
+## What I verified with real data
 
-- ... (y la línea correspondiente en `docs/decisions.md`)
+- ... (and the matching line in `docs/decisions.md`)
 
-## Disponibilidad de los datos (solo Data y Modeling)
+## Data availability (Data and Modeling only)
 
-| Variable | Fuente | Publicada (UTC) | ¿Disponible a las 12:00 CET de D-1? | Test |
+| Variable | Source | Published (UTC) | Available at 12:00 CET on D-1? | Test |
 |---|---|---|---|---|
-| ... | ... | ... | sí / no | `tests/...::test_...` |
+| ... | ... | ... | yes / no | `tests/...::test_...` |
 
-## Qué queda / riesgos
+## What is left / risks
 
 - ...
 
-## Pido a otros
+## Requests to others
 
-- **<rol>:** ...
+- **<role>:** ...
 
-## Cómo reproducir
+## How to reproduce
 
 ```bash
 ...

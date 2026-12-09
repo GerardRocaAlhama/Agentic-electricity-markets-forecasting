@@ -1,12 +1,12 @@
-"""Reglas de disponibilidad: qué información existía antes del cierre de la subasta.
+"""Availability rules: which information existed before the auction closed.
 
-Para predecir el día de entrega D (hora de Madrid) solo vale lo publicado antes de las
-12:00 hora local de Madrid de D-1 (cierre del mercado diario SDAC/OMIE). En invierno es
-11:00 UTC y en verano 10:00 UTC; usamos la hora local, que en verano es más estricta que
-"12:00 CET" fijo.
+To forecast delivery day D (Madrid time) only what was published before 12:00 Madrid
+local time on D-1 (gate closure of the SDAC/OMIE day-ahead market) may be used. In winter
+that is 11:00 UTC and in summer 10:00 UTC; we use local time, which in summer is stricter
+than a fixed "12:00 CET".
 
-Cada fuente guarda ``published_at_utc`` por fila (la hora real de publicación o una cota
-superior documentada en ``docs/decisions.md``). Este módulo solo compara contra el corte.
+Each source stores ``published_at_utc`` per row (the actual publication time or an upper
+bound documented in ``docs/decisions.md``). This module only compares against the cutoff.
 """
 
 from __future__ import annotations
@@ -21,20 +21,20 @@ GATE_CLOSURE_LOCAL = time(12, 0)
 
 
 def cutoff_utc(delivery_day: date) -> pd.Timestamp:
-    """Cierre de la subasta del día ``delivery_day``: 12:00 de Madrid de D-1, en UTC."""
+    """Auction close for ``delivery_day``: 12:00 Madrid on D-1, in UTC."""
     d1 = delivery_day - timedelta(days=1)
     local = datetime.combine(d1, GATE_CLOSURE_LOCAL, tzinfo=MADRID)
     return pd.Timestamp(local.astimezone(UTC))
 
 
 def local_time_on_day_before(delivery_day: date, hh: int, mm: int = 0) -> pd.Timestamp:
-    """HH:MM hora de Madrid (= Bruselas) del día anterior a ``delivery_day``, en UTC."""
+    """HH:MM Madrid (= Brussels) time on the day before ``delivery_day``, in UTC."""
     d1 = delivery_day - timedelta(days=1)
     return pd.Timestamp(datetime.combine(d1, time(hh, mm), tzinfo=MADRID).astimezone(UTC))
 
 
 def available_as_of(df: pd.DataFrame, delivery_day: date) -> pd.DataFrame:
-    """Filas publicadas estrictamente antes del cierre de la subasta de ``delivery_day``."""
+    """Rows published strictly before the auction close for ``delivery_day``."""
     if "published_at_utc" not in df.columns:
-        raise KeyError("El DataFrame no tiene published_at_utc: no se puede filtrar fugas")
+        raise KeyError("DataFrame has no published_at_utc: cannot filter out leakage")
     return df[df["published_at_utc"] < cutoff_utc(delivery_day)]

@@ -1,20 +1,20 @@
 ---
 name: handoff
-description: Escribe la nota de traspaso de una tarea en docs/handoffs/ para que la siguiente sesión (que no recuerda nada) pueda seguir. Úsala al terminar, abandonar o bloquearse en cualquier tarea, antes de abrir el PR.
+description: Write a task's handoff note in docs/handoffs/ so the next session (which remembers nothing) can carry on. Use it when finishing, abandoning or getting blocked on any task, before opening the PR.
 ---
 
-# Nota de traspaso
+# Handoff note
 
-1. Crea `docs/handoffs/AAAA-MM-DD-<rol>-<tema>.md` (fecha de hoy, rol en minúsculas:
-   `research`, `data`, `modeling`, `critic`). Si ya existe, añade `-2`.
-2. Copia la estructura de `docs/handoffs/_template.md` y rellénala:
-   - **Estado** honesto: terminado, a medias o bloqueado.
-   - **Qué hice**: hechos, con rutas de fichero. Sin narrar el proceso.
-   - **Qué verifiqué**: solo lo comprobado con datos reales, con su línea en
+1. Create `docs/handoffs/YYYY-MM-DD-<role>-<topic>.md` (today's date, role in lower case:
+   `research`, `data`, `modeling`, `critic`). If it already exists, add `-2`.
+2. Copy the structure of `docs/handoffs/_template.md` and fill it in:
+   - Honest **Status**: done, partial or blocked.
+   - **What I did**: facts, with file paths. Do not narrate the process.
+   - **What I verified**: only what was checked against real data, with its line in
      `docs/decisions.md`.
-   - **Disponibilidad**: obligatoria si añadiste o usas variables nuevas.
-   - **Qué queda / riesgos**: lo que no hiciste y lo que podría estar mal.
-   - **Pido a otros**: cambios en ficheros que no son de tu rol, con el rol dueño.
-   - **Cómo reproducir**: comandos exactos.
-3. No edites notas de otros. No pegues datos ni secretos.
-4. Enlaza la nota en el cuerpo del PR.
+   - **Availability**: mandatory if you added or use new variables.
+   - **What is left / risks**: what you did not do and what might be wrong.
+   - **Requests to others**: changes in files outside your role, with the owning role.
+   - **How to reproduce**: exact commands.
+3. Do not edit other people's notes. Do not paste data or secrets.
+4. Link the note in the PR body.

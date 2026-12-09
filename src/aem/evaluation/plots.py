@@ -1,7 +1,7 @@
-"""Gráficos estáticos (PNG) de resultados del backtest: previsión vs real y error diario.
+"""Static (PNG) charts of backtest results: forecast vs actual and daily error.
 
-Requiere el extra ``viz`` (matplotlib). Colores: real en tinta neutra, modelos con la
-paleta categórica en orden fijo (azul, naranja, aguamarina), siempre con leyenda.
+Requires the ``viz`` extra (matplotlib). Colours: actual in neutral ink, models in the
+categorical palette in a fixed order (blue, orange, teal), always with a legend.
 """
 
 from __future__ import annotations
@@ -36,14 +36,14 @@ def _finish(fig, ax, title: str, path: Path) -> Path:
 
 
 def plot_last_week(forecasts: pd.DataFrame, models: list[str], path: Path, title: str) -> Path:
-    """Última semana del test: real frente a los modelos indicados (máx. 3)."""
+    """Last week of the test: actual against the given models (max. 3)."""
     plt = _setup()
     last = forecasts["delivery_date"].max()
     week = forecasts[forecasts["delivery_date"] > last - pd.Timedelta(days=7)]
     act = week.drop_duplicates("delivery_start_utc")
     fig, ax = plt.subplots(figsize=(11, 4))
     ax.plot(act["delivery_start_utc"].dt.tz_convert("Europe/Madrid"), act["actual"],
-            color=INK, lw=2, label="Real (OMIE ES)")
+            color=INK, lw=2, label="Actual (OMIE ES)")
     for color, model in zip(SERIES, models, strict=False):
         m = week[week["model"] == model]
         ax.plot(m["delivery_start_utc"].dt.tz_convert("Europe/Madrid"), m["forecast"],
@@ -56,7 +56,7 @@ def plot_last_week(forecasts: pd.DataFrame, models: list[str], path: Path, title
 
 def plot_daily_mae(forecasts: pd.DataFrame, models: list[str], path: Path, title: str,
                    window: int = 30) -> Path:
-    """MAE diario por modelo con media móvil de ``window`` días."""
+    """Daily MAE per model with a ``window``-day moving average."""
     plt = _setup()
     err = forecasts.assign(ae=(forecasts["forecast"] - forecasts["actual"]).abs())
     daily = err.pivot_table(index="delivery_date", columns="model", values="ae", aggfunc="mean")
@@ -65,7 +65,7 @@ def plot_daily_mae(forecasts: pd.DataFrame, models: list[str], path: Path, title
     for color, model in zip(SERIES, models, strict=False):
         ax.plot(daily.index, daily[model].rolling(window, min_periods=1).mean(),
                 color=color, lw=1.5, label=model)
-    ax.set_ylabel(f"MAE diario, media móvil {window} días (EUR/MWh)")
+    ax.set_ylabel(f"Daily MAE, {window}-day moving average (EUR/MWh)")
     out = _finish(fig, ax, title, path)
     plt.close(fig)
     return out
