@@ -96,3 +96,10 @@ Una línea por decisión: fecha, qué, por qué. Lo no verificado va como "pendi
   `n <= p + 1` (ventanas de 56 y 84 días) la varianza de ruido del AIC sale de la regresión
   de cada hora sobre la misma hora de D-1. Las ventanas más largas que el histórico usan lo
   que hay. Resultado test horario 2024-2026: rMAE 0,715 (D-1: 0,875).
+- 2026-12-09 · Live forecast: every morning at 08:00 UTC (retry 09:00) the workflow
+  `forecast-daily.yml` forecasts tomorrow with every model in `src/aem/models/registry.py`,
+  before the gate closure (12:00 Madrid of D-1; at 09:00 UTC in summer there is still 1 h
+  of margin). Forecasts are stored write-once in `results/live/forecasts/`, one parquet per
+  model and day, and scored after every OMIE ingest. rMAE is computed pairwise against
+  `naive_similar_day` (periods both forecast), so adding a model never changes the others'
+  scores. Nothing is back-filled: the live scoreboard starts on 2026-12-10.
