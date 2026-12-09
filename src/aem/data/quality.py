@@ -502,6 +502,29 @@ def check_cross_source(omie: pd.DataFrame, entsoe_prices: pd.DataFrame, cfg: Con
     return out
 
 
+SNAPSHOT_DIRS = {
+    "entsoe_probe_snapshots": ("load_forecast",),  # dataset values that must be copied
+    "esios_forecast_d1_snapshots": (),
+}
+
+
+def check_snapshots(name: str, df: pd.DataFrame, now: datetime) -> list[Issue]:
+    """After today's gate, tomorrow must have an as-of copy taken before the gate."""
+    from aem.data.snapshots import days_with_snapshot
+
+    local = now.astimezone(MADRID)
+    if local.time() < time(12, 0):
+        return []
+    tomorrow = local.date() + timedelta(days=1)
+    if "dataset" in df.columns and SNAPSHOT_DIRS.get(name):
+        df = df[df["dataset"].isin(SNAPSHOT_DIRS[name])]
+    if tomorrow in days_with_snapshot(df):
+        return []
+    return [Issue(WARNING, name, "snapshot",
+                  f"no copy of the {tomorrow} forecast was taken before the 12:00 gate "
+                  "(backtests for that day will have to use the latest version)")]
+
+
 # -------------------------------------------------------------------- revisions
 
 
@@ -581,7 +604,8 @@ def append_revisions_log(spec: Spec, revs: pd.DataFrame, now: datetime,
 
 
 def run_checks(specs: dict[str, Spec], cfg: Config, now: datetime,
-               frames: dict[str, pd.DataFrame] | None = None) -> list[Issue]:
+               frames: dict[str, pd.DataFrame] | None = None,
+               snapshots_dir: Path | None = None) -> list[Issue]:
     """Every check on every dataset. ``frames`` overrides loading (used in tests)."""
     frames = dict(frames or {})
     issues: list[Issue] = []
@@ -607,6 +631,12 @@ def run_checks(specs: dict[str, Spec], cfg: Config, now: datetime,
         issues += check_freshness(spec, df, now)
         issues += check_published_at(spec, df)
         issues += check_flatline(spec, df, cfg, now)
+    for snap_name in SNAPSHOT_DIRS:
+        path = PROCESSED_DIR / snap_name
+        if snapshots_dir is not None:
+            path = snapshots_dir / snap_name
+        if path.exists() and any(path.glob("*.parquet")):
+            issues += check_snapshots(snap_name, read_dataset(path), now)
     if "omie_da_prices" in frames and "entsoe_da_prices" in frames:
         issues += check_cross_source(frames["omie_da_prices"], frames["entsoe_da_prices"],
                                      cfg, now)

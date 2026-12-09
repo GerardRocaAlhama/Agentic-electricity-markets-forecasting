@@ -134,3 +134,19 @@ One line per decision: date, what, why. Anything unverified is marked "pending".
   for D are not published yet must raise `InsufficientHistoryError` and is retried next
   hour; a missing model fails the run only within 3 h of the gate. The job no longer runs
   the OMIE update itself (the hourly data pipeline does).
+- 2026-12-09 · ESIOS verified with real downloads from GitHub Actions (key in GitHub
+  Secrets): API `api.esios.ree.es/indicators/<id>` with header `x-api-key`; values carry
+  `datetime_utc` and `geo_id` (8741 = Península). REE's day-ahead forecasts are 1775
+  (demand), 1777 (wind) and 1779 (solar PV): hourly, MW, `values_updated_at` 10:50 Madrid
+  on D-1 with all of D+1 already present, so they are available before the 12:00 gate.
+  Stored in `esios_forecast_d1` with `published_at_utc` = 11:00 Madrid on D-1 (observed
+  10:50 plus a margin). The 15-minute indicators 460/541/542 are rolling (460 was rewritten
+  at 11:21) and are not stored, to avoid post-gate values. An hourly `esios probe`
+  (08:00-20:00 Madrid) records `values_updated_at` and a hash of the D+1 values to confirm
+  the publication time and detect changes after the gate.
+- 2026-12-09 · As-of snapshots (asked by the PR 13 review): the hourly ESIOS probe keeps
+  the D+1 values it sees in `esios_forecast_d1_snapshots/` with `published_at_utc` =
+  observation time, next to the existing ENTSO-E `entsoe_probe_snapshots/`.
+  `aem.data.snapshots.as_of` picks the last copy before a day's gate. Pre-gate ENTSO-E
+  load-forecast copies exist only for the days the probe ran before 12:00 (the late
+  GitHub runs missed most of them); from now on the hourly schedule takes up to 5 a day.

@@ -262,9 +262,10 @@ def test_exit_codes():
                         q.Issue(q.ERROR, "x", "duplicates", "")]) == 2
 
 
-def test_run_checks_clean_dataset_passes():
+def test_run_checks_clean_dataset_passes(tmp_path):
     df = frame(days("2026-11-20", 21))
-    issues = q.run_checks({"toy": spec()}, CFG, NOW, frames={"toy": df})
+    issues = q.run_checks({"toy": spec()}, CFG, NOW, frames={"toy": df},
+                          snapshots_dir=tmp_path)
     assert q.exit_code(issues) == 0, issues
 
 
@@ -287,3 +288,14 @@ def test_repo_config_parses():
 def test_report_markdown():
     md = q.to_markdown([q.Issue(q.ERROR, "toy", "range", "a|b")], NOW)
     assert "FAILED" in md and "a\\|b" in md
+
+
+def test_snapshot_warning_after_gate_only():
+    snap = frame([date(2026, 12, 10)])
+    snap["checked_at_utc"] = pd.Timestamp("2026-12-09 09:17", tz="UTC")  # 10:17 Madrid
+    assert not q.check_snapshots("esios_forecast_d1_snapshots", snap, NOW)
+    late = snap.assign(checked_at_utc=pd.Timestamp("2026-12-09 12:17", tz="UTC"))
+    issues = q.check_snapshots("esios_forecast_d1_snapshots", late, NOW)
+    assert issues and issues[0].check == "snapshot" and issues[0].severity == q.WARNING
+    morning = datetime(2026, 12, 9, 9, 0, tzinfo=UTC)  # before the gate: nothing to say
+    assert not q.check_snapshots("esios_forecast_d1_snapshots", late, morning)

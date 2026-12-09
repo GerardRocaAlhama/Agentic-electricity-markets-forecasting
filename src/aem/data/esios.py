@@ -10,6 +10,8 @@ Indicators (verified 2026-12-09 with real downloads, see ``docs/decisions.md``):
   fotovoltaica``: hourly, peninsular (geo 8741 ``Península``), MW. ``values_updated_at``
   was 10:50 Madrid on D-1 and the response already covered all of D+1. These are the
   day-ahead runs, so the values stored for D are the ones made on D-1.
+* Every hourly probe also keeps the D+1 values it saw (``esios_forecast_d1_snapshots``),
+  so backtests can use what existed before the gate instead of the latest version.
 * 460 / 541 / 542 (15-minute demand, wind and solar forecasts) are *rolling*: they are
   rewritten during the day (460 was updated at 11:21), so the stored value for D can be
   later than the gate. They are not used.
@@ -58,6 +60,9 @@ ROOT = Path(__file__).resolve().parents[3]
 RAW_DIR = ROOT / "data" / "raw" / "esios"
 PROCESSED = ROOT / "data" / "processed" / "esios_forecast_d1"
 PROBE_CSV = ROOT / "data" / "processed" / "esios_publication_probe.csv"
+# Values of D+1 as seen at each probe: what really existed before the gate (see probe()).
+SNAPSHOTS = ROOT / "data" / "processed" / "esios_forecast_d1_snapshots"
+SNAPSHOT_UNIQUE = ("checked_at_utc", "zone", "delivery_start_utc", "resolution_min")
 
 # indicator id -> column in the parquet (MW, peninsular Spain)
 INDICATORS: dict[int, str] = {
@@ -276,12 +281,17 @@ def values_digest(df: pd.DataFrame) -> str:
     return hashlib.sha1(df["value"].round(3).to_string().encode()).hexdigest()[:10]
 
 
-def probe(now: datetime | None = None) -> pd.DataFrame:
-    """Record, for each indicator, what ESIOS holds for tomorrow right now.
+def probe(now: datetime | None = None, csv: Path = PROBE_CSV,
+          snapshots: Path = SNAPSHOTS) -> pd.DataFrame:
+    """Record what ESIOS holds for tomorrow right now, and keep a copy of the values.
 
-    One CSV row per indicator: when we looked, ``values_updated_at`` reported by ESIOS,
-    the number of periods for D+1 and a hash of their values. A hash that changes after
-    12:00 Madrid on D-1 would mean the stored D+1 values are later than the gate.
+    * One CSV row per indicator: when we looked, ``values_updated_at`` reported by ESIOS,
+      the number of D+1 periods and a hash of their values. A hash that changes after
+      12:00 Madrid on D-1 means REE revised D+1 after the gate.
+    * The D+1 values themselves go to ``esios_forecast_d1_snapshots/`` (one parquet per
+      month of ``checked_at_utc``) with ``published_at_utc = checked_at_utc``: an observed
+      as-of copy. ``aem.data.snapshots.as_of`` returns the last copy taken before a
+      day's gate, which is exactly what a forecaster had at 12:00.
     """
     now = now or datetime.now(UTC)
     checked = pd.Timestamp(now).floor("s")
@@ -289,7 +299,7 @@ def probe(now: datetime | None = None) -> pd.DataFrame:
     start = _local_midnight_utc(target)
     end = _local_midnight_utc(target + timedelta(days=1)) - timedelta(seconds=1)
     session = requests.Session()
-    rows = []
+    rows, longs = [], []
     for ind in INDICATORS:
         payload = json.loads(fetch_indicator(ind, start, end, session))
         long = parse_indicator(payload).dropna(subset=["value"])
@@ -297,10 +307,25 @@ def probe(now: datetime | None = None) -> pd.DataFrame:
                      "values_updated_at": payload["indicator"].get("values_updated_at"),
                      "n_points": len(long),
                      "values_sha1": values_digest(long) if len(long) else ""})
+        longs.append(long)
     out = pd.DataFrame(rows)
-    PROBE_CSV.parent.mkdir(parents=True, exist_ok=True)
-    out.to_csv(PROBE_CSV, mode="a", header=not PROBE_CSV.exists(), index=False)
+    csv.parent.mkdir(parents=True, exist_ok=True)
+    out.to_csv(csv, mode="a", header=not csv.exists(), index=False)
+    snap = snapshot_frame(pd.concat(longs, ignore_index=True), checked)
+    if len(snap):
+        upsert(snapshots, snap, SNAPSHOT_UNIQUE, time_col="checked_at_utc")
     return out
+
+
+def snapshot_frame(long: pd.DataFrame, checked: pd.Timestamp) -> pd.DataFrame:
+    """Wide D+1 values as seen at ``checked``; published_at_utc is the observation time."""
+    wide = to_dataset(long)
+    if wide.empty:
+        return wide
+    wide.insert(0, "checked_at_utc", checked)
+    wide["published_at_utc"] = checked
+    wide["published_rule"] = "observed_at_probe"
+    return wide
 
 
 # ------------------------------------------------------------ discovery (verification)
