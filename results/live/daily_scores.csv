@@ -1,1 +1,5 @@
 delivery_date,model,mae,rmse,n_periods
+2026-12-10,lear_prices,12.6144,16.1573,96
+2026-12-10,naive_d1,7.96,10.9425,96
+2026-12-10,naive_d7,27.4721,32.6468,96
+2026-12-10,naive_similar_day,7.96,10.9425,96
