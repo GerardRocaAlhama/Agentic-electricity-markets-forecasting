@@ -365,6 +365,16 @@ def _fmt(t: datetime) -> str:
     return t.astimezone(UTC).strftime("%Y%m%d%H%M")
 
 
+def ack_reason(body: bytes) -> str:
+    """The reason text of an ENTSO-E Acknowledgement_MarketDocument, or '' if none.
+
+    The API answers "no data" and also some request errors with this document, so the
+    reason is logged to tell a real gap from a refused query.
+    """
+    m = re.search(rb"<(?:\w+:)?text>(.*?)</(?:\w+:)?text>", body, re.S)
+    return m.group(1).decode("utf-8", "replace").strip()[:300] if m else ""
+
+
 def fetch(session: requests.Session, params: dict[str, str], start: datetime,
           end: datetime, retries: int = 4) -> bytes | None:
     """GET from the API. Returns the XML, or None if there is no data for that period.
@@ -385,8 +395,12 @@ def fetch(session: requests.Session, params: dict[str, str], start: datetime,
         body = r.content
         if b"Acknowledgement_MarketDocument" in body[:500]:
             if b"No matching data" in body or r.status_code in (200, 400):
+                log.info("ENTSO-E acknowledgement (HTTP %d) on %s: %s", r.status_code, safe,
+                         ack_reason(body))
                 return None
         if r.status_code == 429 or r.status_code >= 500:
+            log.warning("ENTSO-E returned HTTP %d on %s, attempt %d", r.status_code, safe,
+                        attempt)
             time.sleep(5 * attempt)
             continue
         if r.status_code != 200:
