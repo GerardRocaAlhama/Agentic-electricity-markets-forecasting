@@ -2,18 +2,16 @@
 
 Generated automatically by `python -m aem.evaluation.live score`. Every forecast here was stored **before the gate closure of the auction (12:00 Madrid on D-1)** and is never edited afterwards (see `src/aem/evaluation/live.py`). This is the out-of-sample track record; the historical backtest is in `results/naive/` and `results/lear_prices/`.
 
-Forecast days stored: **3** · scored days: **2**. rMAE < 1 means better than the naive similar-day forecast (`naive_similar_day`).
+Forecast days stored: **4** · scored days: **2**. rMAE < 1 means better than the naive similar-day forecast (`naive_similar_day`).
 
-## Latest forecast: 2026-12-12
+## Latest forecast: 2026-12-13
 
 EUR/MWh over the 15-min periods.
 
 | model | mean | min | max |
 |---|---|---|---|
-| naive_similar_day | 220.58 | 192.5 | 256.85 |
-| naive_d1 | 201.65 | 145.0 | 239.05 |
-| naive_d7 | 220.58 | 192.5 | 256.85 |
-| lear_prices | 184.65 | 143.74 | 215.26 |
+| naive_similar_day | 210.25 | 166.6 | 243.54 |
+| naive_d7 | 210.25 | 166.6 | 243.54 |
 
 ![latest forecast](latest_forecast.png)
 
