@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 from aem.data.availability import available_as_of, cutoff_utc
-from aem.data.entsoe import ZONES, parse_document, to_dataset
+from aem.data.entsoe import ZONES, ack_reason, parse_document, to_dataset
 
 FIX = Path(__file__).parent / "fixtures"
 
@@ -72,6 +72,12 @@ def test_prices_keep_only_day_ahead_not_intraday_auctions():
 
 def test_acknowledgement_is_empty():
     assert parse_document((FIX / "entsoe_acknowledgement.xml").read_bytes()).empty
+
+
+def test_ack_reason_is_read_from_acknowledgement():
+    body = (FIX / "entsoe_acknowledgement.xml").read_bytes()
+    assert ack_reason(body) == "No matching data found for Data item ..."
+    assert ack_reason(b"<Publication_MarketDocument/>") == ""
 
 
 def test_flows_direction():
