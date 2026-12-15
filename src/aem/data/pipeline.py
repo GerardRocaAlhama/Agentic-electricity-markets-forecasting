@@ -30,6 +30,7 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, time
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 
@@ -43,6 +44,12 @@ PROBE_WINDOW = (time(7, 0), time(12, 0))
 # The ESIOS probe also runs after the gate, to see whether D+1 values change later.
 ESIOS_PROBE_WINDOW = (time(8, 0), time(20, 0))
 UPDATE_DAYS = "7"
+# The D+1 load forecast counts as published at 10:00 Madrid (aem.data.entsoe), 2 h before
+# the gate. GitHub runs the hourly schedule only a few times a day, so a run that lands in
+# this morning window waits until its end and then starts the pipeline again, which
+# ingests the load forecast in time for the live forecast (see data-pipeline.yml).
+LOAD_FORECAST_WAIT = (time(6, 0), time(10, 5))
+MADRID = ZoneInfo("Europe/Madrid")
 # API keys the sources read from the environment (GitHub Secrets in the workflow).
 SECRETS = ("ENTSOE_API_KEY", "ESIOS_API_KEY")
 
@@ -131,6 +138,16 @@ def execute(steps: list[Step]) -> list[str]:
     return failed
 
 
+def seconds_to_load_forecast(now: datetime) -> int:
+    """Seconds to wait until the end of ``LOAD_FORECAST_WAIT`` (Madrid), 0 outside it."""
+    local = now.astimezone(MADRID)
+    start, end = LOAD_FORECAST_WAIT
+    if not start <= local.time() < end:
+        return 0
+    target = datetime.combine(local.date(), end, tzinfo=MADRID)
+    return int((target - local).total_seconds()) + 1
+
+
 def secrets_status(environ: dict[str, str] | None = None) -> dict[str, bool]:
     """Whether each API key is present and non-empty. Never returns or logs the values."""
     env = os.environ if environ is None else environ
@@ -145,6 +162,8 @@ def main(argv: list[str] | None = None) -> int:
     r = sub.add_parser("run", help="update the datasets that are due")
     r.add_argument("--force", action="store_true", help="update every source")
     r.add_argument("--dry-run", action="store_true", help="print the plan only")
+    sub.add_parser("wait-seconds",
+                   help="print the seconds to wait for the D+1 load forecast (0 = none)")
     b = sub.add_parser("backfill", help="download a date range again")
     b.add_argument("--sources", default=",".join(SOURCES))
     b.add_argument("--start", required=True)
@@ -155,6 +174,10 @@ def main(argv: list[str] | None = None) -> int:
     now = pd.Timestamp(a.now).to_pydatetime() if a.now else datetime.now(UTC)
     if now.tzinfo is None:
         now = now.replace(tzinfo=UTC)
+
+    if a.cmd == "wait-seconds":
+        print(seconds_to_load_forecast(now))
+        return 0
 
     for name, present in secrets_status().items():
         log.info("Secret %s: %s", name, "set" if present else "NOT set")

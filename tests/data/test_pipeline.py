@@ -85,3 +85,19 @@ def test_secrets_status_reports_presence_only():
     status = pipeline.secrets_status({"ENTSOE_API_KEY": "abc", "ESIOS_API_KEY": "  "})
     assert status == {"ENTSOE_API_KEY": True, "ESIOS_API_KEY": False}
     assert "abc" not in repr(status)
+
+
+def test_wait_for_load_forecast_window():
+    # Winter: 10:05 Madrid = 09:05 UTC.
+    assert pipeline.seconds_to_load_forecast(datetime(2026, 12, 15, 4, 59, tzinfo=UTC)) == 0
+    six_madrid = datetime(2026, 12, 15, 5, 0, tzinfo=UTC)
+    assert pipeline.seconds_to_load_forecast(six_madrid) == 4 * 3600 + 301
+    assert pipeline.seconds_to_load_forecast(MORNING) == 3901  # 09:00 Madrid
+    assert pipeline.seconds_to_load_forecast(datetime(2026, 12, 15, 9, 5, tzinfo=UTC)) == 0
+    assert pipeline.seconds_to_load_forecast(NIGHT) == 0
+
+
+def test_wait_for_load_forecast_window_summer():
+    # Summer: 10:05 Madrid = 08:05 UTC.
+    assert pipeline.seconds_to_load_forecast(datetime(2026, 7, 1, 7, 0, tzinfo=UTC)) == 3901
+    assert pipeline.seconds_to_load_forecast(datetime(2026, 7, 1, 8, 5, tzinfo=UTC)) == 0
