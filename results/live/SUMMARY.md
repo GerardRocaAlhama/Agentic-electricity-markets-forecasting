@@ -2,18 +2,15 @@
 
 Generated automatically by `python -m aem.evaluation.live score`. Every forecast here was stored **before the gate closure of the auction (12:00 Madrid on D-1)** and is never edited afterwards (see `src/aem/evaluation/live.py`). This is the out-of-sample track record; the historical backtest is in `results/naive/` and `results/lear_prices/`.
 
-Forecast days stored: **3** · scored days: **2**. rMAE < 1 means better than the naive similar-day forecast (`naive_similar_day`).
+Forecast days stored: **8** · scored days: **6**. rMAE < 1 means better than the naive similar-day forecast (`naive_similar_day`).
 
-## Latest forecast: 2026-12-12
+## Latest forecast: 2026-12-17
 
 EUR/MWh over the 15-min periods.
 
 | model | mean | min | max |
 |---|---|---|---|
-| naive_similar_day | 220.58 | 192.5 | 256.85 |
-| naive_d1 | 201.65 | 145.0 | 239.05 |
-| naive_d7 | 220.58 | 192.5 | 256.85 |
-| lear_prices | 184.65 | 143.74 | 215.26 |
+| naive_d7 | 207.7 | 171.99 | 251.26 |
 
 ![latest forecast](latest_forecast.png)
 
@@ -21,27 +18,36 @@ EUR/MWh over the 15-min periods.
 
 | model | n_days | mae | rmse | smape | rmae | dm_stat | dm_p_value |
 |---|---|---|---|---|---|---|---|
-| naive_similar_day | 2 | 9.71 | 12.62 | 4.8 | 1.0 |  |  |
-| naive_d1 | 2 | 9.71 | 12.62 | 4.8 | 1.0 |  |  |
-| naive_d7 | 2 | 32.5 | 36.38 | 14.7 | 3.349 |  |  |
-| lear_prices | 2 | 9.91 | 13.29 | 5.0 | 1.021 |  |  |
+| naive_similar_day | 6 | 12.56 | 15.56 | 6.1 | 1.0 |  |  |
+| naive_d1 | 6 | 11.41 | 14.81 | 5.6 | 0.908 |  |  |
+| naive_d7 | 6 | 20.42 | 25.17 | 9.6 | 1.626 |  |  |
+| lear_prices | 6 | 12.83 | 15.98 | 6.5 | 1.022 |  |  |
+| ensemble_qh | 2 | 9.07 | 11.37 | 4.6 | 0.818 |  |  |
+| lear_load_qh | 2 | 11.14 | 13.45 | 5.7 | 1.005 |  |  |
+| lgbm_qh | 2 | 9.89 | 12.11 | 5.0 | 0.892 |  |  |
 
 ## Scores: last 30 days
 
 | model | n_days | mae | rmse | smape | rmae | dm_stat | dm_p_value |
 |---|---|---|---|---|---|---|---|
-| naive_similar_day | 2 | 9.71 | 12.62 | 4.8 | 1.0 |  |  |
-| naive_d1 | 2 | 9.71 | 12.62 | 4.8 | 1.0 |  |  |
-| naive_d7 | 2 | 32.5 | 36.38 | 14.7 | 3.349 |  |  |
-| lear_prices | 2 | 9.91 | 13.29 | 5.0 | 1.021 |  |  |
+| naive_similar_day | 6 | 12.56 | 15.56 | 6.1 | 1.0 |  |  |
+| naive_d1 | 6 | 11.41 | 14.81 | 5.6 | 0.908 |  |  |
+| naive_d7 | 6 | 20.42 | 25.17 | 9.6 | 1.626 |  |  |
+| lear_prices | 6 | 12.83 | 15.98 | 6.5 | 1.022 |  |  |
+| ensemble_qh | 2 | 9.07 | 11.37 | 4.6 | 0.818 |  |  |
+| lear_load_qh | 2 | 11.14 | 13.45 | 5.7 | 1.005 |  |  |
+| lgbm_qh | 2 | 9.89 | 12.11 | 5.0 | 0.892 |  |  |
 
 ## Scores: all
 
 | model | n_days | mae | rmse | smape | rmae | dm_stat | dm_p_value |
 |---|---|---|---|---|---|---|---|
-| naive_similar_day | 2 | 9.71 | 12.62 | 4.8 | 1.0 |  |  |
-| naive_d1 | 2 | 9.71 | 12.62 | 4.8 | 1.0 |  |  |
-| naive_d7 | 2 | 32.5 | 36.38 | 14.7 | 3.349 |  |  |
-| lear_prices | 2 | 9.91 | 13.29 | 5.0 | 1.021 |  |  |
+| naive_similar_day | 6 | 12.56 | 15.56 | 6.1 | 1.0 |  |  |
+| naive_d1 | 6 | 11.41 | 14.81 | 5.6 | 0.908 |  |  |
+| naive_d7 | 6 | 20.42 | 25.17 | 9.6 | 1.626 |  |  |
+| lear_prices | 6 | 12.83 | 15.98 | 6.5 | 1.022 |  |  |
+| ensemble_qh | 2 | 9.07 | 11.37 | 4.6 | 0.818 |  |  |
+| lear_load_qh | 2 | 11.14 | 13.45 | 5.7 | 1.005 |  |  |
+| lgbm_qh | 2 | 9.89 | 12.11 | 5.0 | 0.892 |  |  |
 
 ![daily MAE](daily_mae.png)
