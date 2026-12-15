@@ -11,6 +11,7 @@ from aem.evaluation.live import (
     LateForecastError,
     delivery_slots_utc,
     forecast_path,
+    is_urgent,
     load_live_forecasts,
     make_forecasts,
     next_delivery_day,
@@ -183,3 +184,18 @@ def test_late_rows_are_not_scored():
                        "model": "m", "forecast": 1.0, "issued_at_utc": cut, "cutoff_utc": cut})
     prices = prices_for([date(2026, 12, 10)])
     assert scored_forecasts(fc, prices).empty
+
+
+def test_missing_forecast_not_urgent_before_load_forecast_is_published():
+    """Runs before 10:00 Madrid on D-1 (load forecast not out yet) must not fail."""
+    gate = cutoff_utc(date(2026, 12, 16))  # 11:00 UTC on 2026-12-15 (winter)
+    published = pd.Timestamp("2026-12-15 09:00", tz="UTC")  # 10:00 Madrid
+    assert not is_urgent(gate, pd.Timestamp("2026-12-15 08:58", tz="UTC"))
+    assert not is_urgent(gate, published)
+    assert is_urgent(gate, pd.Timestamp("2026-12-15 10:01", tz="UTC"))
+
+
+def test_urgency_window_is_after_summer_load_forecast_publication():
+    gate = cutoff_utc(date(2026, 7, 2))  # 10:00 UTC on 2026-07-01 (summer)
+    assert not is_urgent(gate, pd.Timestamp("2026-07-01 08:30", tz="UTC"))
+    assert is_urgent(gate, pd.Timestamp("2026-07-01 09:30", tz="UTC"))
