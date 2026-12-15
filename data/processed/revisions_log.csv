@@ -16,3 +16,4 @@ detected_at_utc,dataset,delivery_date,n_changed,max_abs_change
 2026-12-14 14:12:19+00:00,meteo_forecast,2026-12-14,458,89.0
 2026-12-14 14:12:19+00:00,meteo_forecast,2026-12-15,576,127.0
 2026-12-14 14:12:19+00:00,meteo_forecast,2026-12-16,24,100.0
+2026-12-15 11:29:36+00:00,entsoe_load_forecast,2026-12-15,96,451.0
