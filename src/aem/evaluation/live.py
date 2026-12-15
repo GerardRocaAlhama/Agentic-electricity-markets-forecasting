@@ -226,17 +226,8 @@ def _git_commit() -> str:
     return f"{sha}-dirty" if status.strip() else sha
 
 
-#: A missing model forecast is only an error once the gate is this close. The load forecast
-#: the quarter-hour models need counts as published at 10:00 Madrid on D-1, 2 h before the
-#: 12:00 gate (see ``aem.data.entsoe``), so the window must be shorter than 2 h: with 3 h,
-#: every run between 09:00 and 10:00 Madrid failed although nothing could be done yet.
-#: 1 h leaves a full hour after publication for a run to store the forecast.
-URGENT_BEFORE_GATE = pd.Timedelta(hours=1)
-
-
-def is_urgent(gate: pd.Timestamp, now: pd.Timestamp) -> bool:
-    """True when a missing forecast for the day with this gate closure is an error."""
-    return gate - now < URGENT_BEFORE_GATE
+#: A missing model forecast is only an error once the gate is this close.
+URGENT_BEFORE_GATE = pd.Timedelta(hours=3)
 
 
 def _cmd_forecast(args: argparse.Namespace, config: dict) -> int:
@@ -265,7 +256,7 @@ def _cmd_forecast(args: argparse.Namespace, config: dict) -> int:
         print(f"Target day {day} (gate closure {cut}), issued {now}")
         print(f"  written: {run.written or '-'}")
         print(f"  already stored: {run.skipped_existing or '-'}")
-        urgent = is_urgent(cut, now)
+        urgent = cut - now < URGENT_BEFORE_GATE
         for name, reason in run.failed.items():
             label = "FAILED" if urgent else "not yet (retried next run)"
             print(f"  {label} {name}: {reason}", file=sys.stderr)

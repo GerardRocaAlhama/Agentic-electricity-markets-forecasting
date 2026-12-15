@@ -188,4 +188,3 @@ One line per decision: date, what, why. Anything unverified is marked "pending".
   are `vintage = observed` in the snapshot tables, read with `aem.data.snapshots.as_of`,
   which only accepts a full day with no empty value. Two extra pipeline runs at 11:05 and
   11:35 Madrid (cron `5,35 9,10 * * *` UTC) aim to take one such copy every day.
-- 2026-12-15 · Live forecast: a missing model forecast fails the daily run only in the last hour before the gate (was 3 h). The ENTSO-E load forecast counts as published 2 h before the gate, so with 3 h every run in the hour before publication failed (false alarms on 2026-12-11 and 2026-12-15).
