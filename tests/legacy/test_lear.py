@@ -7,8 +7,8 @@ import pandas as pd
 import pytest
 
 from aem.evaluation.backtest import run_backtest
+from aem.legacy.models.lear import LEAR, _Asinh
 from aem.models.base import InsufficientHistoryError
-from aem.models.lear import LEAR, _Asinh
 
 MADRID = "Europe/Madrid"
 

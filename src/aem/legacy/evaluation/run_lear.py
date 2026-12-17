@@ -1,9 +1,9 @@
-"""Backtest of hourly price-only LEAR against the naives; writes ``results/lear_prices/``.
+"""Backtest of hourly price-only LEAR against the naives; writes ``results/legacy/lear_prices/``.
 
 Usage::
 
-    python -m aem.evaluation.run_lear               # ~15-20 min with 4 processes
-    python -m aem.evaluation.run_lear --jobs 2 --start 2026-11-01
+    python -m aem.legacy.evaluation.run_lear               # ~15-20 min with 4 processes
+    python -m aem.legacy.evaluation.run_lear --jobs 2 --start 2026-11-01
 
 Periods (design approved on 01/12/2026, see ``docs/decisions.md``):
 
@@ -33,7 +33,7 @@ import yaml
 from aem.evaluation.backtest import add_local_delivery_date, run_backtest
 from aem.evaluation.metrics import dm_table, summarize
 from aem.evaluation.run_naive import _git_commit
-from aem.models.lear import DEFAULT_WINDOWS, LEAR
+from aem.legacy.models.lear import DEFAULT_WINDOWS, LEAR
 from aem.models.naive import default_naive_models
 
 REFERENCE = "naive_similar_day"

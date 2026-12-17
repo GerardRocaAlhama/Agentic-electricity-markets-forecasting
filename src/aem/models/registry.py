@@ -32,13 +32,13 @@ REFERENCE_MODEL = "naive_similar_day"
 
 def _lear(price_col: str) -> Model:
     # Imported lazily so the naive models still run if scikit-learn is missing.
-    from aem.models.lear import LEAR
+    from aem.legacy.models.lear import LEAR
 
     return LEAR(price_col=price_col)
 
 
 def _zoo(name: str) -> Callable[[str], Model]:
-    """Factory for a model of ``aem.models.zoo`` (imported lazily, like ``_lear``).
+    """Factory for a model of ``aem.legacy.models.zoo`` (imported lazily, like ``_lear``).
 
     The ``*_qh`` models add the learned intra-hour profile to an hourly model. The ones
     that use the ENTSO-E load forecast raise ``InsufficientHistoryError`` until the
@@ -46,7 +46,7 @@ def _zoo(name: str) -> Callable[[str], Model]:
     """
 
     def factory(price_col: str) -> Model:
-        from aem.models.zoo import build
+        from aem.legacy.models.zoo import build
 
         return build(name, price_col)
 
@@ -54,7 +54,7 @@ def _zoo(name: str) -> Callable[[str], Model]:
 
 
 #: Factories ``price_col -> Model``. Order is the display order in the scoreboard.
-#: The last three won the walk-forward comparison (``results/comparison/README.md``).
+#: The last three won the walk-forward comparison (``results/legacy/comparison/README.md``).
 LIVE_MODELS: list[Callable[[str], Model]] = [
     NaiveSimilarDay,
     lambda col: NaiveLag(1, col),

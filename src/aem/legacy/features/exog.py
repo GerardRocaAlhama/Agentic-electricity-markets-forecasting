@@ -20,7 +20,7 @@ from pathlib import Path
 import pandas as pd
 
 from aem.data.availability import cutoff_utc
-from aem.features.price_lags import daily_matrix
+from aem.legacy.features.price_lags import daily_matrix
 
 MADRID = "Europe/Madrid"
 DEFAULT_LOAD_DIR = Path("data/processed/entsoe_load_forecast")

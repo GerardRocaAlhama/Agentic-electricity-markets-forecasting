@@ -1,7 +1,7 @@
 """Shared skeleton for models that predict the 24 local hours of D from a daily design.
 
-Subclasses (:mod:`aem.models.gbm`, :mod:`aem.models.mlp`) only implement ``_train`` and
-``_infer``. This class handles:
+Subclasses (:mod:`aem.legacy.models.gbm`, :mod:`aem.legacy.models.mlp`) only implement
+``_train`` and ``_infer``. This class handles:
 
 - the price matrix (local day x 24 h) built from the as-of history the backtest passes,
   with a defensive drop of D and later;
@@ -25,9 +25,9 @@ from datetime import date
 import numpy as np
 import pandas as pd
 
-from aem.features.daily_design import DailyDesign, daily_design
-from aem.features.exog import AsOfDailyMatrix
-from aem.features.price_lags import MADRID, PRICE_LAGS, daily_matrix
+from aem.legacy.features.daily_design import DailyDesign, daily_design
+from aem.legacy.features.exog import AsOfDailyMatrix
+from aem.legacy.features.price_lags import MADRID, PRICE_LAGS, daily_matrix
 from aem.models.base import InsufficientHistoryError
 
 

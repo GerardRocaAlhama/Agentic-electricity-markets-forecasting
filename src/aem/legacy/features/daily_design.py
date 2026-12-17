@@ -10,7 +10,7 @@ Inputs are blocks of 24 values:
 
 Leakage control is the caller's job **and** is re-checked here: the price matrix must not
 contain the target day or later, and the exogenous matrices must already be filtered
-"as of" the cutoff of the target day (:class:`aem.features.exog.AsOfDailyMatrix`).
+"as of" the cutoff of the target day (:class:`aem.legacy.features.exog.AsOfDailyMatrix`).
 """
 
 from __future__ import annotations

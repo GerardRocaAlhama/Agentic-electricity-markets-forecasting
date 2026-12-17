@@ -7,9 +7,9 @@ import pandas as pd
 import pytest
 
 from aem.data.availability import cutoff_utc, local_time_on_day_before
-from aem.features.daily_design import daily_design
-from aem.features.exog import AsOfDailyMatrix
-from aem.features.price_lags import daily_matrix
+from aem.legacy.features.daily_design import daily_design
+from aem.legacy.features.exog import AsOfDailyMatrix
+from aem.legacy.features.price_lags import daily_matrix
 
 MADRID = "Europe/Madrid"
 

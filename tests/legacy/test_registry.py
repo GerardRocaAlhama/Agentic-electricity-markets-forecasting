@@ -6,13 +6,13 @@ from datetime import timedelta
 import pytest
 from synthetic import START, synthetic_market, target_of
 
-from aem.features.exog import AsOfDailyMatrix
+from aem.legacy.features.exog import AsOfDailyMatrix
+from aem.legacy.models.ensemble import MedianEnsemble
+from aem.legacy.models.gbm import LGBMForecaster
+from aem.legacy.models.lear import LEAR
+from aem.legacy.models.mlp import MLPForecaster
+from aem.legacy.models.quarter_hour import QuarterHourModel
 from aem.models.base import InsufficientHistoryError
-from aem.models.ensemble import MedianEnsemble
-from aem.models.gbm import LGBMForecaster
-from aem.models.lear import LEAR
-from aem.models.mlp import MLPForecaster
-from aem.models.quarter_hour import QuarterHourModel
 from aem.models.registry import live_models
 
 HAS_LGBM = importlib.util.find_spec("lightgbm") is not None

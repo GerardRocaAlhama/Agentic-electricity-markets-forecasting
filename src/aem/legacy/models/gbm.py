@@ -25,9 +25,9 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from aem.features.daily_design import DailyDesign
-from aem.models.daily_profile import DailyProfileModel
-from aem.models.lear import _Asinh
+from aem.legacy.features.daily_design import DailyDesign
+from aem.legacy.models.daily_profile import DailyProfileModel
+from aem.legacy.models.lear import _Asinh
 
 DEFAULT_QUANTILES = (0.1, 0.5, 0.9)
 

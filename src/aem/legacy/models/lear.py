@@ -22,7 +22,7 @@ the average.
 
 Exogenous variant (``lear_load``)
 ---------------------------------
-With ``load`` (an :class:`aem.features.exog.AsOfDailyMatrix` of the ENTSO-E load
+With ``load`` (an :class:`aem.legacy.features.exog.AsOfDailyMatrix` of the ENTSO-E load
 forecast), 48 inputs are added: the load forecast for D and for D-1 (24 local hours each),
 as in the epftoolbox LEAR. The matrix is filtered "as of" the cutoff of D, so only
 forecasts published before 12:00 Madrid on D-1 are used. Load inputs get their own
@@ -39,9 +39,9 @@ import pandas as pd
 from sklearn.exceptions import ConvergenceWarning
 from sklearn.linear_model import LassoLarsIC
 
-from aem.features.daily_design import daily_design
-from aem.features.exog import AsOfDailyMatrix
-from aem.features.price_lags import (
+from aem.legacy.features.daily_design import daily_design
+from aem.legacy.features.exog import AsOfDailyMatrix
+from aem.legacy.features.price_lags import (
     HOURS,
     MADRID,
     PRICE_LAGS,

@@ -1,6 +1,6 @@
 # Model comparison: walk-forward backtest against the naive benchmarks
 
-Generated with `python -m aem.evaluation.run_compare --jobs 4` (~1 h on 4 cores, code at
+Generated with `python -m aem.legacy.evaluation.run_compare --jobs 4` (~1 h on 4 cores, code at
 commit `959e3e5`; later commits only renamed `models/intrahour.py` to
 `models/quarter_hour.py` and added tests, with no change to the numbers). Config
 `configs/es.yaml`, target `price_es` (OMIE, Spain, EUR/MWh).

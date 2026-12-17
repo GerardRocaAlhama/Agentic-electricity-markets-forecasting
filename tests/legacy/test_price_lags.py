@@ -5,7 +5,7 @@ from datetime import date, timedelta
 import numpy as np
 import pandas as pd
 
-from aem.features.price_lags import daily_matrix, lagged_inputs, to_target_slots
+from aem.legacy.features.price_lags import daily_matrix, lagged_inputs, to_target_slots
 
 MADRID = "Europe/Madrid"
 

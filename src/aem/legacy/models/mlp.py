@@ -17,9 +17,9 @@ import warnings
 
 import numpy as np
 
-from aem.features.daily_design import DailyDesign
-from aem.models.daily_profile import DailyProfileModel
-from aem.models.lear import _Asinh
+from aem.legacy.features.daily_design import DailyDesign
+from aem.legacy.models.daily_profile import DailyProfileModel
+from aem.legacy.models.lear import _Asinh
 
 
 class MLPForecaster(DailyProfileModel):

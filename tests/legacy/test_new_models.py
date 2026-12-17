@@ -10,12 +10,12 @@ from synthetic import START, synthetic_market, target_of
 
 from aem.data.availability import cutoff_utc
 from aem.evaluation.backtest import run_backtest
-from aem.features.exog import AsOfDailyMatrix
+from aem.legacy.features.exog import AsOfDailyMatrix
+from aem.legacy.models.ensemble import MedianEnsemble, median_of_forecasts
+from aem.legacy.models.gbm import LGBMForecaster
+from aem.legacy.models.lear import LEAR
+from aem.legacy.models.mlp import MLPForecaster
 from aem.models.base import InsufficientHistoryError
-from aem.models.ensemble import MedianEnsemble, median_of_forecasts
-from aem.models.gbm import LGBMForecaster
-from aem.models.lear import LEAR
-from aem.models.mlp import MLPForecaster
 from aem.models.naive import NaiveLag
 
 HAS_LGBM = importlib.util.find_spec("lightgbm") is not None
