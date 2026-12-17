@@ -15,7 +15,9 @@ name: Data pipeline
 #   3. commit and push data/processed/ unless the quality check found the data wrong
 #      (duplicates, impossible values, leaks: exit code 2);
 #   4. fail the run and open (or update) a GitHub issue labelled "data-pipeline" when
-#      anything failed; close that issue when a run is clean again.
+#      anything failed; close that issue when a run is clean again;
+#   5. a scheduled run between 06:00 and 10:05 Madrid waits until 10:05 and starts the
+#      pipeline again, so the D+1 load forecast is in before the gate (job at the end).
 on:
   schedule:
     - cron: "17 * * * *"
@@ -150,3 +152,38 @@ jobs:
         run: |
           echo "::error::Ingest: ${{ steps.ingest.outcome }}, quality exit code: ${{ steps.quality.outputs.code }}. See the run summary."
           exit 1
+
+  # GitHub runs the hourly schedule only a few times a day, so often no run lands between
+  # 10:00 Madrid (D+1 load forecast published) and the 12:00 gate, and the quarter-hour
+  # models cannot forecast. A scheduled run on main that lands between 06:00 and 10:05
+  # Madrid therefore waits until 10:05 and starts this workflow again; that run ingests
+  # the load forecast and its completion triggers the live forecast. While it waits it
+  # holds the concurrency queue, so later scheduled runs collapse into the one it starts.
+  # Free on a public repository.
+  wait-for-load-forecast:
+    needs: pipeline
+    if: always() && github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 280
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -e .
+      - name: Wait for the D+1 load forecast, then run the pipeline again
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          s=$(python -m aem.data.pipeline wait-seconds)
+          if [ "$s" -le 0 ]; then
+            echo "Outside the 06:00-10:05 Madrid window: nothing to wait for."
+            exit 0
+          fi
+          echo "Waiting ${s}s until 10:05 Madrid."
+          sleep "$s"
+          gh workflow run data-pipeline.yml --ref main -f mode=auto

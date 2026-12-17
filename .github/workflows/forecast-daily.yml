@@ -13,7 +13,7 @@ name: Daily forecast and scoreboard
 # store a late forecast.
 #
 # Each run also rescores the stored forecasts, and so does every data-pipeline run (new
-# prices). A model still missing less than 3 h before the gate fails the run.
+# prices). A model still missing less than 3 h before the gate is flagged as a warning.
 # Stored forecasts are write-once: the job fails if a commit would change one.
 on:
   schedule:
@@ -52,11 +52,17 @@ jobs:
       - run: pip install -e ".[lear,gbm,viz]"
 
       # Also after a data-pipeline run: new inputs may let a waiting model forecast.
+      # Exit code 1 = a model is still missing less than 3 h before the gate. That depends
+      # on GitHub landing a data run between the load-forecast publication (10:00 Madrid)
+      # and the gate, which its throttled schedules often do not, so it is a warning, not a
+      # failed run (a daily failure email nobody can act on). Any other error still fails.
       - name: Forecast every day whose gate is still open
         id: forecast
         if: inputs.mode != 'score'
-        run: python -m aem.evaluation.live forecast
-        continue-on-error: true
+        run: |
+          set +e
+          python -m aem.evaluation.live forecast
+          echo "code=$?" >> "$GITHUB_OUTPUT"
 
       - name: Score stored forecasts and write the scoreboard
         run: python -m aem.evaluation.live score
@@ -88,7 +94,14 @@ jobs:
           fi
 
       - name: Flag a forecast missing close to the gate
-        if: steps.forecast.outcome == 'failure'
+        if: steps.forecast.outputs.code == '1'
         run: |
-          echo "::error::A model has no forecast for a day whose gate closes in < 3 h. See the Forecast step."
+          msg="A model has no forecast for a day whose gate closes in < 3 h. See the Forecast step."
+          echo "::warning::$msg"
+          echo "**Warning:** $msg" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fail on any other forecast error
+        if: steps.forecast.outputs.code != '' && steps.forecast.outputs.code != '0' && steps.forecast.outputs.code != '1'
+        run: |
+          echo "::error::The forecast step failed with exit code ${{ steps.forecast.outputs.code }}. See the Forecast step."
           exit 1

@@ -188,3 +188,4 @@ One line per decision: date, what, why. Anything unverified is marked "pending".
   are `vintage = observed` in the snapshot tables, read with `aem.data.snapshots.as_of`,
   which only accepts a full day with no empty value. Two extra pipeline runs at 11:05 and
   11:35 Madrid (cron `5,35 9,10 * * *` UTC) aim to take one such copy every day.
+- 2026-12-15 · Data pipeline: GitHub runs the hourly schedule only 1-3 times a day, so the D+1 load forecast (counted as published 10:00 Madrid) was often not ingested before the 12:00 gate and the quarter-hour models skipped the day. A scheduled run landing 06:00-10:05 Madrid now waits until 10:05 and re-dispatches the pipeline (job `wait-for-load-forecast`). Chosen by Gerard over an external scheduler.
