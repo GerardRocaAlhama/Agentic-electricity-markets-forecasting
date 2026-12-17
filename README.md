@@ -17,6 +17,27 @@ clears in quarter hours (since 1 October 2025)?
 
 ## Headline results
 
+### Native 15-minute models (current, since 2026-12-17)
+
+The project now forecasts the 96 quarter-hours of D directly, with models trained only on
+15-minute data (from 2025-10-01) and ESIOS D+1 demand, wind and solar forecasts. Test
+2026-03-01 to 2026-12-17 (292 days), same cutoff rules:
+
+| Model | MAE | rMAE |
+|---|---:|---:|
+| Naive similar day (reference) | 26.35 | 1.000 |
+| Naive D-1 | 24.25 | 0.920 |
+| ARX, prices only | 20.73 | 0.787 |
+| ARX + ESIOS | 16.94 | 0.643 |
+| Bayesian ARX + ESIOS | 16.84 | 0.639 |
+| **LightGBM, pooled over the 96 quarters + ESIOS** | **13.91** | **0.528** |
+
+Details, caveats and the comparison with the retired hourly stack:
+[`results/qh/`](results/qh/README.md). The hourly models below are kept in
+`src/aem/legacy/` for reference and no longer run live.
+
+### Retired hourly stack
+
 Backtest with a strict information cutoff (12:00 Madrid on D-1, the auction gate closure).
 rMAE is the model's MAE divided by the similar-day naive's MAE on the same periods (lower
 is better; below 1 beats the naive). Errors in EUR/MWh.

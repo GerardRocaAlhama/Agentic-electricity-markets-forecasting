@@ -1,0 +1,29 @@
+{
+  "commit": "6b1dbe774a7ca7aafb2049cefd25bbc62a1217f8",
+  "generated_at_utc": "2026-12-17T10:32:05+00:00",
+  "target": "price_es",
+  "reference_model": "naive_similar_day",
+  "train_from": "2025-10-01",
+  "test_start": "2026-03-01",
+  "test_end": "2026-12-17",
+  "cutoff": "12:00 Europe/Madrid on D-1 (aem.data.availability.cutoff_utc)",
+  "price_publication": "13:00 Europe/Madrid on D-1 for the prices of D",
+  "esios_publication": "11:00 Europe/Madrid on D-1 (rule, latest vintage)",
+  "ensemble": [
+    "bayes_arx_qh",
+    "lear_qh",
+    "lgbm_qh"
+  ],
+  "n_forecast_rows": 252288,
+  "n_missing_forecasts": {
+    "arx_prices_qh": 0,
+    "arx_qh": 0,
+    "bayes_arx_qh": 0,
+    "ensemble_qh": 0,
+    "lear_qh": 0,
+    "lgbm_qh": 0,
+    "naive_d1": 0,
+    "naive_d7": 0,
+    "naive_similar_day": 0
+  }
+}

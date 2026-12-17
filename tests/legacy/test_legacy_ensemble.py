@@ -1,4 +1,4 @@
-"""Live registry: the comparison winners are registered and wait for D's load forecast."""
+"""Legacy hourly ensemble: waits for D's load forecast instead of degrading."""
 
 import importlib.util
 from datetime import timedelta
@@ -13,16 +13,8 @@ from aem.legacy.models.lear import LEAR
 from aem.legacy.models.mlp import MLPForecaster
 from aem.legacy.models.quarter_hour import QuarterHourModel
 from aem.models.base import InsufficientHistoryError
-from aem.models.registry import live_models
 
 HAS_LGBM = importlib.util.find_spec("lightgbm") is not None
-
-
-@pytest.mark.skipif(not HAS_LGBM, reason="lightgbm not installed (extra gbm)")
-def test_live_models_include_the_winners_with_stable_names():
-    names = [m.name for m in live_models()]
-    assert names == ["naive_similar_day", "naive_d1", "naive_d7", "lear_prices",
-                     "ensemble_qh", "lear_load_qh", "lgbm_qh"]
 
 
 @pytest.mark.skipif(not HAS_LGBM, reason="lightgbm not installed (extra gbm)")
