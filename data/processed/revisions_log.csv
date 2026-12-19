@@ -35,3 +35,4 @@ detected_at_utc,dataset,delivery_date,n_changed,max_abs_change
 2026-12-18 09:39:55+00:00,meteo_forecast,2026-12-18,576,239.0
 2026-12-18 09:39:55+00:00,meteo_forecast,2026-12-19,576,152.0
 2026-12-18 09:39:55+00:00,meteo_forecast,2026-12-20,24,97.0
+2026-12-19 06:17:48+00:00,entsoe_flows,2026-12-17,2,574.9600000000003
