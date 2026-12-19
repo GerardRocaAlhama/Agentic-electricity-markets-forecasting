@@ -40,6 +40,10 @@ known_gaps:
     series: ES
     reason: "not in the ENTSO-E download used for the 2026-12-09 audit; re-download to confirm"
     days: [2019-12-24, 2020-05-19, 2023-10-01, 2023-11-21, 2023-11-22, 2024-10-27, 2025-10-26, 2026-05-21, 2026-10-25, 2026-11-07]
+  - dataset: entsoe_generation_actual
+    series: ES
+    reason: "one quarter-hour (1425/1440 min) missing in every daily re-download from 2026-12-10 to 2026-12-17"
+    days: [2026-12-08]
   - dataset: entsoe_flows
     series: ES/FR
     reason: "Iberian blackout of 28/04/2025: ENTSO-E has no full data"
