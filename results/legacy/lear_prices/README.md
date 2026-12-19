@@ -1,6 +1,6 @@
 # Hourly price-only LEAR: backtest results
 
-Generated with `python -m aem.evaluation.run_lear --jobs 4` (code at commit `7cfbbe2`,
+Generated with `python -m aem.legacy.evaluation.run_lear --jobs 4` (code at commit `7cfbbe2`,
 config `configs/es.yaml`, ~20 min on 4 cores). Cutoff: 12:00 Madrid on D-1.
 
 **Model**: 24 Lassos (one per local hour), inputs = prices of D-1, D-2, D-3 and D-7

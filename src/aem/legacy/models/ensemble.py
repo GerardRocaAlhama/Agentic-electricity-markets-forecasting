@@ -2,7 +2,7 @@
 
 The median is robust to one member going astray (e.g. a network after a bad refit) and
 needs no weights, so nothing is fitted on the test period. Members are chosen a priori
-(``aem.models.zoo``), not by looking at their test results.
+(``aem.legacy.models.zoo``), not by looking at their test results.
 """
 
 from __future__ import annotations

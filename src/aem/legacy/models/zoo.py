@@ -19,11 +19,11 @@ from collections.abc import Callable
 from functools import cache
 from pathlib import Path
 
-from aem.features.exog import DEFAULT_LOAD_DIR, AsOfDailyMatrix, load_forecast_matrix
+from aem.legacy.features.exog import DEFAULT_LOAD_DIR, AsOfDailyMatrix, load_forecast_matrix
+from aem.legacy.models.ensemble import MedianEnsemble
+from aem.legacy.models.lear import LEAR
+from aem.legacy.models.quarter_hour import QuarterHourModel
 from aem.models.base import Model
-from aem.models.ensemble import MedianEnsemble
-from aem.models.lear import LEAR
-from aem.models.quarter_hour import QuarterHourModel
 
 #: Members of the median ensemble, chosen a priori (LEAR + boosting + network).
 ENSEMBLE_MEMBERS = ("lear_load", "lgbm", "mlp")
@@ -43,13 +43,13 @@ def lear_load(price_col: str = "price_es") -> Model:
 
 
 def lgbm(price_col: str = "price_es") -> Model:
-    from aem.models.gbm import LGBMForecaster
+    from aem.legacy.models.gbm import LGBMForecaster
 
     return LGBMForecaster(price_col=price_col, load=_load())
 
 
 def mlp(price_col: str = "price_es") -> Model:
-    from aem.models.mlp import MLPForecaster
+    from aem.legacy.models.mlp import MLPForecaster
 
     return MLPForecaster(price_col=price_col, load=_load())
 

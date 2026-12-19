@@ -1,45 +1,30 @@
-"""Live registry: the comparison winners are registered and wait for D's load forecast."""
+"""Live registry: only native 15-min models (plus the naives) run live."""
 
 import importlib.util
-from datetime import timedelta
 
 import pytest
-from synthetic import START, synthetic_market, target_of
 
-from aem.features.exog import AsOfDailyMatrix
-from aem.models.base import InsufficientHistoryError
-from aem.models.ensemble import MedianEnsemble
-from aem.models.gbm import LGBMForecaster
-from aem.models.lear import LEAR
-from aem.models.mlp import MLPForecaster
-from aem.models.quarter_hour import QuarterHourModel
-from aem.models.registry import live_models
+from aem.models.registry import REFERENCE_MODEL, live_models
 
 HAS_LGBM = importlib.util.find_spec("lightgbm") is not None
 
 
 @pytest.mark.skipif(not HAS_LGBM, reason="lightgbm not installed (extra gbm)")
-def test_live_models_include_the_winners_with_stable_names():
+def test_live_models_are_the_native_qh_models_with_stable_names():
     names = [m.name for m in live_models()]
-    assert names == ["naive_similar_day", "naive_d1", "naive_d7", "lear_prices",
-                     "ensemble_qh", "lear_load_qh", "lgbm_qh"]
+    assert names == ["naive_similar_day", "naive_d1", "naive_d7", "arx_prices_qh", "arx_qh",
+                     "bayes_arx_qh", "lgbm_qh"]
+    assert names[0] == REFERENCE_MODEL
 
 
-@pytest.mark.skipif(not HAS_LGBM, reason="lightgbm not installed (extra gbm)")
-def test_qh_ensemble_raises_until_load_of_d_is_published():
-    """The first stored live forecast is final: no degraded forecast without D's load."""
-    prices, load = synthetic_market(170)
-    day = START + timedelta(days=160)
-    late = load.copy()
-    of_d = late["delivery_start_utc"].isin(target_of(prices, day))
-    late = late[~of_d]  # not in the parquet yet
-    mat = AsOfDailyMatrix(late, "load_mw")
-    kw = dict(window_days=150, min_train_days=60)
-    model = QuarterHourModel(MedianEnsemble([
-        LEAR(windows=(56,), load=mat),
-        LGBMForecaster(load=mat, n_estimators=20, **kw),
-        MLPForecaster(load=mat, hidden=(16,), n_seeds=1, **kw),
-    ]), name="ensemble_qh")
-    history = prices[prices["delivery_date"] < day]
-    with pytest.raises(InsufficientHistoryError, match="Only 0 ensemble members"):
-        model.predict(history, target_of(prices, day))
+def test_no_legacy_hourly_model_runs_live():
+    """Building and running the live set never imports ``aem.legacy`` (fresh interpreter)."""
+    import subprocess
+    import sys
+
+    code = ("import sys; from aem.models.registry import live_models; live_models(); "
+            "import aem.evaluation.live, aem.evaluation.scoreboard; "
+            "print(any(m.startswith('aem.legacy') for m in sys.modules))")
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                         check=True).stdout.strip()
+    assert out == "False"

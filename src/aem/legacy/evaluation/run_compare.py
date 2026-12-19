@@ -1,11 +1,11 @@
 """Walk-forward comparison of every model against the naive benchmarks.
 
-Writes ``results/comparison/`` with the same layout as the other result folders.
+Writes ``results/legacy/comparison/`` with the same layout as the other result folders.
 
 Usage::
 
-    python -m aem.evaluation.run_compare --jobs 4             # ~1 h on 4 cores
-    python -m aem.evaluation.run_compare --start 2026-10-01 --jobs 2   # quick check
+    python -m aem.legacy.evaluation.run_compare --jobs 4             # ~1 h on 4 cores
+    python -m aem.legacy.evaluation.run_compare --start 2026-10-01 --jobs 2   # quick check
 
 Protocol (unchanged from ``docs/decisions.md``):
 
@@ -37,12 +37,12 @@ import yaml
 
 from aem.evaluation.backtest import add_local_delivery_date, run_backtest
 from aem.evaluation.metrics import dm_table, interval_metrics, pinball, summarize
-from aem.evaluation.run_lear import _blocks
 from aem.evaluation.run_naive import _git_commit
-from aem.models.ensemble import median_of_forecasts
+from aem.legacy.evaluation.run_lear import _blocks
+from aem.legacy.models.ensemble import median_of_forecasts
+from aem.legacy.models.quarter_hour import IntrahourProfile
+from aem.legacy.models.zoo import ENSEMBLE_MEMBERS, build
 from aem.models.naive import default_naive_models
-from aem.models.quarter_hour import IntrahourProfile
-from aem.models.zoo import ENSEMBLE_MEMBERS, build
 
 REFERENCE = "naive_similar_day"
 HOURLY = (date(2022, 1, 1), date(2026, 11, 30))

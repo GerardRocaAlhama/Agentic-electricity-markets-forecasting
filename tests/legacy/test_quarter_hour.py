@@ -6,8 +6,8 @@ import numpy as np
 import pandas as pd
 
 from aem.evaluation.backtest import run_backtest
+from aem.legacy.models.quarter_hour import IntrahourProfile, QuarterHourModel
 from aem.models.naive import NaiveLag
-from aem.models.quarter_hour import IntrahourProfile, QuarterHourModel
 
 MADRID = "Europe/Madrid"
 SHAPE = np.array([-3.0, -1.0, 1.0, 3.0])  # ramp inside every hour

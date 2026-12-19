@@ -30,23 +30,16 @@ from aem.models.naive import NaiveLag, NaiveSimilarDay
 REFERENCE_MODEL = "naive_similar_day"
 
 
-def _lear(price_col: str) -> Model:
-    # Imported lazily so the naive models still run if scikit-learn is missing.
-    from aem.models.lear import LEAR
+def _qh(name: str) -> Callable[[str], Model]:
+    """Factory for a native 15-min model of ``aem.models.qh`` (imported lazily).
 
-    return LEAR(price_col=price_col)
-
-
-def _zoo(name: str) -> Callable[[str], Model]:
-    """Factory for a model of ``aem.models.zoo`` (imported lazily, like ``_lear``).
-
-    The ``*_qh`` models add the learned intra-hour profile to an hourly model. The ones
-    that use the ENTSO-E load forecast raise ``InsufficientHistoryError`` until the
-    forecast for D is in ``data/processed/``, so the hourly live run retries them.
+    The models that use the ESIOS D+1 forecasts raise ``InsufficientHistoryError`` until
+    the forecast for D is in ``data/processed/`` (published ~10:50 Madrid on D-1), so the
+    hourly live run retries them until the gate.
     """
 
     def factory(price_col: str) -> Model:
-        from aem.models.zoo import build
+        from aem.models.qh import build
 
         return build(name, price_col)
 
@@ -54,15 +47,16 @@ def _zoo(name: str) -> Callable[[str], Model]:
 
 
 #: Factories ``price_col -> Model``. Order is the display order in the scoreboard.
-#: The last three won the walk-forward comparison (``results/comparison/README.md``).
+#: Native 15-min models only (``results/qh/README.md``); the hourly stack is retired to
+#: ``aem.legacy``. ``arx_prices_qh`` needs no exogenous input, so it always forecasts.
 LIVE_MODELS: list[Callable[[str], Model]] = [
     NaiveSimilarDay,
     lambda col: NaiveLag(1, col),
     lambda col: NaiveLag(7, col),
-    _lear,
-    _zoo("ensemble_qh"),
-    _zoo("lear_load_qh"),
-    _zoo("lgbm_qh"),
+    _qh("arx_prices_qh"),
+    _qh("arx_qh"),
+    _qh("bayes_arx_qh"),
+    _qh("lgbm_qh"),
 ]
 
 

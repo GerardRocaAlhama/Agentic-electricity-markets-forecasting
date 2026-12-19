@@ -29,8 +29,8 @@ import numpy as np
 import pandas as pd
 
 from aem.evaluation.metrics import hourly_mean_deviation
+from aem.legacy.models.daily_profile import target_day
 from aem.models.base import InsufficientHistoryError, Model
-from aem.models.daily_profile import target_day
 
 MADRID = "Europe/Madrid"
 

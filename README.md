@@ -17,6 +17,27 @@ clears in quarter hours (since 1 October 2025)?
 
 ## Headline results
 
+### Native 15-minute models (current, since 2026-12-17)
+
+The project now forecasts the 96 quarter-hours of D directly, with models trained only on
+15-minute data (from 2025-10-01) and ESIOS D+1 demand, wind and solar forecasts. Test
+2026-03-01 to 2026-12-17 (292 days), same cutoff rules:
+
+| Model | MAE | rMAE |
+|---|---:|---:|
+| Naive similar day (reference) | 26.35 | 1.000 |
+| Naive D-1 | 24.25 | 0.920 |
+| ARX, prices only | 20.73 | 0.787 |
+| ARX + ESIOS | 16.94 | 0.643 |
+| Bayesian ARX + ESIOS | 16.84 | 0.639 |
+| **LightGBM, pooled over the 96 quarters + ESIOS** | **13.91** | **0.528** |
+
+Details, caveats and the comparison with the retired hourly stack:
+[`results/qh/`](results/qh/README.md). The hourly models below are kept in
+`src/aem/legacy/` for reference and no longer run live.
+
+### Retired hourly stack
+
 Backtest with a strict information cutoff (12:00 Madrid on D-1, the auction gate closure).
 rMAE is the model's MAE divided by the similar-day naive's MAE on the same periods (lower
 is better; below 1 beats the naive). Errors in EUR/MWh.
@@ -40,11 +61,11 @@ Diebold-Mariano p < 0.001. The median ensemble is the best so far: about 32 % be
 similar-day naive and 23 % below D-1 on the hourly test, and best in every year from 2022
 (energy-crisis stress test) to 2026. Full tables and charts:
 [`results/naive/`](results/naive/README.md),
-[`results/lear_prices/`](results/lear_prices/README.md) and the side-by-side
-[`results/comparison/`](results/comparison/README.md) (rows marked *in review* come from
+[`results/legacy/lear_prices/`](results/legacy/lear_prices/README.md) and the side-by-side
+[`results/legacy/comparison/`](results/legacy/comparison/README.md) (rows marked *in review* come from
 an open PR and land with it).
 
-![LEAR vs actual, last week of the 15-min test](results/lear_prices/qh/forecast_vs_actual_last_week.png)
+![LEAR vs actual, last week of the 15-min test](results/legacy/lear_prices/qh/forecast_vs_actual_last_week.png)
 
 ## Live track record
 
@@ -144,7 +165,7 @@ Splits each hourly LEAR forecast into 4 quarters.
 ### 4. More models and a median ensemble (in review)
 
 Same walk-forward protocol and test periods; nothing tuned on the test. Full description
-and per-year tables in [`results/comparison/`](results/comparison/README.md).
+and per-year tables in [`results/legacy/comparison/`](results/legacy/comparison/README.md).
 
 - **`lear_load`:** the LEAR above plus the ENTSO-E day-ahead load forecast for D and D-1
   (24 h each). The load forecast for D is published at 10:00 Madrid on D-1, before the
@@ -190,7 +211,7 @@ pip install -e ".[dev,lear,viz]"
 make test                                   # ruff + pytest
 make backfill                               # OMIE prices since 2019
 python -m aem.evaluation.run_naive          # ~1 min  → results/naive/
-python -m aem.evaluation.run_lear --jobs 4  # ~20 min → results/lear_prices/
+python -m aem.legacy.evaluation.run_lear --jobs 4  # ~20 min → results/legacy/lear_prices/
 ```
 
 ENTSO-E needs `ENTSOE_API_KEY` in `.env` (see `.env.example`).

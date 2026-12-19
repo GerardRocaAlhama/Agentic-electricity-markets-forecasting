@@ -233,7 +233,7 @@ def summary_markdown(board: pd.DataFrame, latest: pd.DataFrame, daily: pd.DataFr
         "here was stored **before the gate closure of the auction (12:00 Madrid on D-1)** "
         "and is never edited afterwards (see `src/aem/evaluation/live.py`). This is the "
         "out-of-sample track record; the historical backtest is in `results/naive/` and "
-        "`results/lear_prices/`.",
+        "`results/legacy/lear_prices/`.",
         "",
         f"Forecast days stored: **{n_forecast_days}** · scored days: "
         f"**{daily['delivery_date'].nunique() if not daily.empty else 0}**. "
